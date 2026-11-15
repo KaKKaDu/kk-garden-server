@@ -64,6 +64,7 @@ export const serverEnvSchema = z
     RESEND_API_KEY: z
       .string()
       .min(1, { message: "RESEND_API_KEY is required" }),
+    MOCK_PAYMENTS_ENABLED: z.enum(["true", "false"]).optional(),
   })
   .and(avatarStorageEnvSchema);
 

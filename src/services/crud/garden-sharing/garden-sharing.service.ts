@@ -201,6 +201,32 @@ export class GardenSharingService {
     return this.transactions.revokeGrant(ownerId, grantId);
   }
 
+  getGardenForOwner(
+    ownerId: string,
+  ): Promise<SuccessDataAny<VisualisationDto>> {
+    return captureSuccessData(
+      "GardenSharingService.getGardenForOwner",
+      async (): Promise<VisualisationDto> => {
+        await this.assertActive(ownerId, "forbidden");
+        const ownership: Ownership = requireData(
+          await this.ownershipService.getByUserId.direct(ownerId),
+          "Garden not found",
+        );
+        const signature: Signature = requireData(
+          await this.signatureService.getById.direct(ownership.signatureId),
+          "Garden not found",
+        );
+        return requireData(
+          await this.visualisationService.getById.direct(
+            signature.visualisationId,
+            false,
+          ),
+          "Garden not found",
+        );
+      },
+    );
+  }
+
   authorize(
     viewerId: string,
     ownerId: string,

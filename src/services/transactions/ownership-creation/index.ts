@@ -12,6 +12,7 @@ import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import { getMongoService } from "@/services/mongo/index.ts";
 import { OwnershipCreationService } from "@/services/transactions/ownership-creation/ownership-creation.service.ts";
 import { getAccountDeletionTombstoneService } from "@/services/account-deletion/index.ts";
+import { getGardenPaymentRepository } from "@/services/crud/garden-payment/index.ts";
 
 const visualisationService: VisualisationService = getVisualisationService();
 const visualisationPendingService: VisualisationPendingService =
@@ -34,6 +35,7 @@ const ownershipCreationServiceSingleton: OwnershipCreationService =
     visualisationPendingService,
     mongoService,
     getAccountDeletionTombstoneService(),
+    getGardenPaymentRepository(),
   );
 
 export const getOwnershipCreationService = (): OwnershipCreationService => {

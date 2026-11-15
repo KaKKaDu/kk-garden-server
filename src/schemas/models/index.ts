@@ -43,6 +43,10 @@ export {
   parseGardenShareGrant,
 } from "./garden-share-grant.mongo.schema.ts";
 export {
+  GardenPaymentMongoSchema,
+  parseGardenPayment,
+} from "./garden-payment.mongo.schema.ts";
+export {
   ACCOUNT_DELETION_TOMBSTONE_COLLECTION,
   AccountDeletionTombstoneSchema,
   type AccountDeletionTombstone,

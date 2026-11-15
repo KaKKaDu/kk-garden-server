@@ -5,6 +5,7 @@ import { getAccountDeletionTombstoneService } from "@/services/account-deletion/
 import { getAvatarCleanupService } from "@/services/avatar/avatar-cleanup/index.ts";
 import { getProfileLookupService } from "@/services/crud/profile-lookup/index.ts";
 import { getGardenSharingRepository } from "@/services/transactions/garden-sharing/index.ts";
+import { getGardenPaymentRepository } from "@/services/crud/garden-payment/index.ts";
 
 const mongoService = getMongoService();
 const repository = new AccountDeletionRepository(mongoService);
@@ -16,6 +17,7 @@ const deletionServiceSingleton = new AccountDeletionService(
   getAvatarCleanupService(),
   getProfileLookupService(),
   getGardenSharingRepository(),
+  getGardenPaymentRepository(),
 );
 
 export const getAccountDeletionService = (): AccountDeletionService =>

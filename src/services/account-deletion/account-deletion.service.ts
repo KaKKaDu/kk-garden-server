@@ -3,6 +3,7 @@ import { AppError, type SuccessDataAny } from "@kk-garden/shared/errors";
 import type { AvatarCleanupTarget, Nullable } from "@kk-garden/shared/types";
 import type { AvatarCleanupService } from "@/services/avatar/avatar-cleanup/avatar-cleanup.service.ts";
 import type { GardenSharingRepository } from "@/services/crud/garden-sharing/garden-sharing.repository.ts";
+import type { GardenPaymentRepository } from "@/services/crud/garden-payment/garden-payment.repository.ts";
 import type { ProfileLookupService } from "@/services/crud/profile-lookup/profile-lookup.service.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import type { AccountDeletionRepository } from "@/services/account-deletion/account-deletion.repository.ts";
@@ -26,6 +27,7 @@ export class AccountDeletionService {
     private readonly avatarCleanup: AvatarCleanupService,
     private readonly profileLookup: ProfileLookupService,
     private readonly gardenSharingRepository: GardenSharingRepository,
+    private readonly gardenPaymentRepository: GardenPaymentRepository,
   ) {}
 
   async deleteAccount(userId: string): Promise<SuccessDataAny<DeletionResult>> {
@@ -88,6 +90,13 @@ export class AccountDeletionService {
                     session,
                   ),
                   "Garden records could not be deleted",
+                );
+                requireData(
+                  await this.gardenPaymentRepository.deleteOrUnlinkForAccount(
+                    userId,
+                    session,
+                  ),
+                  "Payment records could not be updated",
                 );
                 await this.purgeSharingForUser(userId, session);
                 requireData(

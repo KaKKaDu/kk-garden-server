@@ -8,7 +8,11 @@ import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { admin, emailOTP } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { ObjectId } from "mongodb";
-import { handleError, type SuccessDataAny } from "@kk-garden/shared/errors";
+import {
+  AppError,
+  handleError,
+  type SuccessDataAny,
+} from "@kk-garden/shared/errors";
 import type { Nullable } from "@kk-garden/shared/types";
 import { Logger } from "@lib/logs/logger.ts";
 import { getAuthDb, type AuthDbBridge } from "@/lib/auth/auth-db.ts";
@@ -18,6 +22,7 @@ import {
 } from "@/lib/auth/auth-origins.ts";
 import { getAuthSecurityOptions } from "@/lib/auth/auth-security-config.ts";
 import { getAccountDeletionTombstoneService } from "@/services/account-deletion/index.ts";
+import { getGardenPaymentService } from "@/services/crud/garden-payment/index.ts";
 import { getEnvService } from "@/services/env/index.ts";
 import {
   authEmailVariables,
@@ -32,6 +37,42 @@ const sensitiveAuthPaths: Set<string> = new Set([
   "/passkey/update-passkey",
   "/email-otp/request-email-change",
 ]);
+
+type VerifiedAuthUser = {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+};
+
+const linkVerifiedGardenPayment = async (
+  user: VerifiedAuthUser,
+): Promise<void> => {
+  if (!user.emailVerified) {
+    return;
+  }
+
+  const result: SuccessDataAny<{ linkedCount: number }> =
+    await getGardenPaymentService().linkVerifiedEmail(
+      user.id,
+      user.email,
+      user.emailVerified,
+    );
+  if (!result.success) {
+    throw (
+      result.errors[0] ??
+      new AppError({
+        status: 503,
+        message: "Verified payment entitlements could not be linked",
+      })
+    );
+  }
+  if (!result.data) {
+    throw new AppError({
+      status: 503,
+      message: "Verified payment linking returned no result",
+    });
+  }
+};
 
 const requireAccountDeletionLifecycle = createAuthMiddleware(
   async (ctx): Promise<void> => {
@@ -139,13 +180,19 @@ export const createAuthInstance = async (): Promise<
       databaseHooks: {
         user: {
           create: {
-            after: async (): Promise<void> => {
+            after: async (user): Promise<void> => {
+              await linkVerifiedGardenPayment(user);
               Logger.info(
                 JSON.stringify({
                   event: "auth.user.created",
                   outcome: "success",
                 }),
               );
+            },
+          },
+          update: {
+            after: async (user): Promise<void> => {
+              await linkVerifiedGardenPayment(user);
             },
           },
         },
