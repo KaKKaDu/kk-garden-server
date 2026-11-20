@@ -9,6 +9,7 @@ import { sharingRequestCancelRoute } from "@/routes/sharing/requests/requestId/s
 import { sharingRequestCreateRoute } from "@/routes/sharing/requests/sharing-request-create.route.ts";
 import { sharingRequestDeclineRoute } from "@/routes/sharing/requests/requestId/decline/sharing-request-decline.route.ts";
 import { sharingRequestListRoute } from "@/routes/sharing/requests/sharing-request-list.route.ts";
+import { sharingLookupRoute } from "@/routes/sharing/sharing-lookup.route.ts";
 
 export const sharingRoutes = async (
   fastify: FastifyInstance,
@@ -16,6 +17,7 @@ export const sharingRoutes = async (
   registerAuthGuard(fastify);
   await handleRoutes(
     [
+      sharingLookupRoute,
       sharingRequestCreateRoute,
       sharingRequestListRoute,
       sharingRequestAcceptRoute,

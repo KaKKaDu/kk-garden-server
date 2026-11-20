@@ -135,6 +135,29 @@ export class GardenSharingRepository {
     },
   );
 
+  findRequestByPair = transactional(
+    async (
+      requesterId: string,
+      ownerId: string,
+      session: Nullable<ClientSession>,
+    ): Promise<SuccessDataAny<{ request: Nullable<GardenShareRequest> }>> => {
+      return this.mongoService.execute(
+        async (
+          db: Mongoose,
+        ): Promise<{ request: Nullable<GardenShareRequest> }> => {
+          const query = this.getRequestModel(db).findOne({
+            requesterId,
+            ownerId,
+          });
+          if (session) query.session(session);
+          const document: Nullable<DocumentLike> = await query.exec();
+          return { request: document ? this.toRequest(document) : null };
+        },
+        "GardenSharingRepository.findRequestByPair",
+      );
+    },
+  );
+
   listRequests = transactional(
     async (
       userId: string,

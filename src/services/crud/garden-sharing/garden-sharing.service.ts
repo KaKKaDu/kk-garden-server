@@ -5,6 +5,7 @@ import type {
   GardenShareListQuery,
   GardenShareListEntry,
   GardenShareListResponse,
+  GardenShareLookupResponse,
   GardenProfileResponse,
   GardenViewResponse,
   ProfileLookupCardResponse,
@@ -29,6 +30,7 @@ import type { UserService } from "@/services/crud/user/user.service.ts";
 import type { VisualisationService } from "@/services/crud/visualisation/visualisation.service.ts";
 import { captureSuccessData } from "@/utils/capture-success-data.ts";
 import { requireData } from "@/utils/require-data.ts";
+import { GardenGenerator } from "@lib/generations/generate/generate-garden.ts";
 
 export class GardenSharingService {
   constructor(
@@ -45,6 +47,58 @@ export class GardenSharingService {
 
   initialize(): Promise<SuccessDataAny<{ ready: true }>> {
     return this.repository.initialize();
+  }
+
+  lookupProfileCard(
+    requesterId: string,
+    lookupCode: string,
+  ): Promise<SuccessDataAny<GardenShareLookupResponse>> {
+    return captureSuccessData(
+      "GardenSharingService.lookupProfileCard",
+      async (): Promise<GardenShareLookupResponse> => {
+        await this.assertActive(requesterId, "forbidden");
+        const { userId: targetId } = requireData(
+          await this.profileLookup.resolveUserIdByLookupCode(
+            requesterId,
+            lookupCode,
+          ),
+          "Garden owner could not be resolved",
+        );
+        const [
+          profileCard,
+          targetGrantResult,
+          requesterGrantResult,
+          pendingRequestResult,
+        ] = await Promise.all([
+          this.profileLookup.getCardForUserId(targetId),
+          this.repository.findGrantByPair.direct(targetId, requesterId),
+          this.repository.findGrantByPair.direct(requesterId, targetId),
+          this.repository.findRequestByPair.direct(requesterId, targetId),
+        ]);
+        const card = requireData(
+          profileCard,
+          "Relationship profile card could not be loaded",
+        );
+        const targetHasAccessToRequesterGarden =
+          requireData(targetGrantResult, "Garden access lookup failed")
+            .grant !== null;
+        const requesterHasAccessToTargetGarden =
+          requireData(requesterGrantResult, "Garden access lookup failed")
+            .grant !== null;
+        const requesterHasPendingRequestToTarget =
+          requireData(
+            pendingRequestResult,
+            "Garden sharing request lookup failed",
+          ).request !== null;
+
+        return {
+          ...card,
+          targetHasAccessToRequesterGarden,
+          requesterHasAccessToTargetGarden,
+          requesterHasPendingRequestToTarget,
+        };
+      },
+    );
   }
 
   createRequest(
@@ -263,28 +317,38 @@ export class GardenSharingService {
           await this.authorize(viewerId, grant.ownerId),
           "Garden not found",
         );
-        const ownership: Ownership = requireData(
-          await this.ownershipService.getByUserId.direct(grant.ownerId),
-          "Garden not found",
-        );
-        const signature: Signature = requireData(
-          await this.signatureService.getById.direct(ownership.signatureId),
-          "Garden not found",
-        );
-        const garden: VisualisationDto = requireData(
-          await this.visualisationService.getById.direct(
-            signature.visualisationId,
-            false,
-          ),
-          "Garden not found",
-        );
-        const profile: GardenProfileResponse = requireData(
-          await this.profileService.getGardenViewProfile(grant.ownerId),
-          "Garden not found",
-        );
-        return { garden, profile };
+        return this.getGardenViewForGrant(grant);
       },
     );
+  }
+
+  private async getGardenViewForGrant(
+    grant: GardenShareGrant,
+  ): Promise<GardenViewResponse> {
+    const ownership: Ownership = requireData(
+      await this.ownershipService.getByUserId.direct(grant.ownerId),
+      "Garden not found",
+    );
+    const signature: Signature = requireData(
+      await this.signatureService.getById.direct(ownership.signatureId),
+      "Garden not found",
+    );
+    const garden: VisualisationDto = requireData(
+      await this.visualisationService.getById.direct(
+        signature.visualisationId,
+        false,
+      ),
+      "Garden not found",
+    );
+    const profile: GardenProfileResponse = requireData(
+      await this.profileService.getGardenViewProfile(grant.ownerId),
+      "Garden not found",
+    );
+    return {
+      constants: GardenGenerator.getGridConstantsDto(),
+      garden,
+      profile,
+    };
   }
 
   private async assertActive(
