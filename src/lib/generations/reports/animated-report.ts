@@ -1,15 +1,43 @@
+import { isSpritesheetAssetKey } from "@kk-garden/shared/assets";
 import {
   isSpritesheetSetKey,
   type Nullable,
   type SpriteData,
+  type SpritesheetElement,
+  type SpritesheetSetDto,
   type SpritesheetSetKey,
 } from "@kk-garden/shared/types";
+import { parseReportInteger } from "@lib/generations/reports/report-number.ts";
+
+export const generateFramesSignature = (
+  frames: SpritesheetSetDto,
+): string[] => {
+  const sortedFrames: [string, SpritesheetElement][] = Object.entries(
+    frames.map,
+  ).sort(([leftKey], [rightKey]): number => leftKey.localeCompare(rightKey));
+
+  return [
+    frames.path,
+    String(sortedFrames.length),
+    ...sortedFrames.flatMap(
+      ([frameKey, frame]: [string, SpritesheetElement]): string[] => [
+        frameKey,
+        String(frame.x),
+        String(frame.y),
+        String(frame.width),
+        String(frame.height),
+        String(frame.density ?? 0),
+      ],
+    ),
+  ];
+};
 
 export type AnimatedReportElement = Pick<SpriteData, "cell" | "coordinates"> & {
   id: string;
   spriteSetKey: SpritesheetSetKey;
   animation: string[];
   fps: number;
+  frames: SpritesheetSetDto;
 };
 
 export const animatedReportElementsFromSpriteData = (
@@ -17,11 +45,13 @@ export const animatedReportElementsFromSpriteData = (
 ): AnimatedReportElement[] => {
   return sprites.map((sprite: SpriteData): AnimatedReportElement => {
     const { cell, coordinates } = sprite;
+    const frames: SpritesheetSetDto = sprite.sprite.frames.toDto();
     return {
       id: sprite.sprite.key,
       spriteSetKey: sprite.sprite.frames.id,
       animation: sprite.sprite.animation,
       fps: sprite.sprite.fps,
+      frames,
       cell,
       coordinates,
     };
@@ -81,7 +111,9 @@ const compareAnimatedReportElements = (
     return a.fps - b.fps;
   }
 
-  return 0;
+  return generateFramesSignature(a.frames)
+    .join("|")
+    .localeCompare(generateFramesSignature(b.frames).join("|"));
 };
 
 const generateVisualSignature = (element: AnimatedReportElement): string => {
@@ -94,6 +126,7 @@ const generateVisualSignature = (element: AnimatedReportElement): string => {
     element.id,
     getAnimationString(element.animation),
     element.fps,
+    ...generateFramesSignature(element.frames),
   ].join("|");
 };
 
@@ -102,35 +135,70 @@ const parseVisualSignature = (
 ): Nullable<AnimatedReportElement> => {
   try {
     const segments: string[] = signature.split("|");
-    if (segments.length !== 8) {
+    if (segments.length < 10) {
       throw new Error("Invalid signature segments");
     }
-    const parsedColumn: number = parseInt(segments[0]);
-    if (isNaN(parsedColumn)) {
-      throw new Error("Column is not a number");
-    }
-    const parsedRow: number = parseInt(segments[1]);
-    if (isNaN(parsedRow)) {
-      throw new Error("Row is not a number");
-    }
-    const parsedInnerX: number = parseInt(segments[2]);
-    if (isNaN(parsedInnerX)) {
-      throw new Error("Inner X is not a number");
-    }
-    const parsedInnerY: number = parseInt(segments[3]);
-    if (isNaN(parsedInnerY)) {
-      throw new Error("Inner Y is not a number");
-    }
+    const parsedColumn: number = parseReportInteger(segments[0], "Column");
+    const parsedRow: number = parseReportInteger(segments[1], "Row");
+    const parsedInnerX: number = parseReportInteger(segments[2], "Inner X");
+    const parsedInnerY: number = parseReportInteger(segments[3], "Inner Y");
     const parsedSetKey: string = segments[4];
     if (!isSpritesheetSetKey(parsedSetKey)) {
       throw new Error("Spritesheet set key is not valid");
     }
     const parsedId: string = segments[5];
     const parsedAnimation: string[] = parseAnimationString(segments[6]);
-    const parsedFps: number = parseInt(segments[7]);
-    if (isNaN(parsedFps)) {
-      throw new Error("FPS is not a number");
+    const parsedFps: number = parseReportInteger(segments[7], "FPS");
+    const parsedSpritesheetPath: string = segments[8];
+    if (!isSpritesheetAssetKey(parsedSpritesheetPath)) {
+      throw new Error("Spritesheet path is not a valid spritesheet asset key");
     }
+    const parsedFrameCount: number = parseReportInteger(
+      segments[9],
+      "Frame count",
+    );
+    if (parsedFrameCount < 0) {
+      throw new Error("Frame count is not a non-negative integer");
+    }
+    if (segments.length !== 10 + parsedFrameCount * 6) {
+      throw new Error("Invalid frame signature segments");
+    }
+
+    const parsedFrames: Record<string, SpritesheetElement> = {};
+    for (
+      let frameIndex: number = 0;
+      frameIndex < parsedFrameCount;
+      frameIndex++
+    ) {
+      const segmentIndex: number = 10 + frameIndex * 6;
+      const frameKey: string = segments[segmentIndex];
+      if (Object.hasOwn(parsedFrames, frameKey)) {
+        throw new Error(`Frame ${frameKey} is repeated`);
+      }
+
+      const x: number = parseReportInteger(
+        segments[segmentIndex + 1],
+        `Frame ${frameKey} X`,
+      );
+      const y: number = parseReportInteger(
+        segments[segmentIndex + 2],
+        `Frame ${frameKey} Y`,
+      );
+      const width: number = parseReportInteger(
+        segments[segmentIndex + 3],
+        `Frame ${frameKey} width`,
+      );
+      const height: number = parseReportInteger(
+        segments[segmentIndex + 4],
+        `Frame ${frameKey} height`,
+      );
+      const density: number = parseReportInteger(
+        segments[segmentIndex + 5],
+        `Frame ${frameKey} density`,
+      );
+      parsedFrames[frameKey] = { x, y, width, height, density };
+    }
+
     return {
       id: parsedId,
       cell: {
@@ -141,9 +209,14 @@ const parseVisualSignature = (
         x: parsedInnerX,
         y: parsedInnerY,
       },
-      spriteSetKey: parsedSetKey as SpritesheetSetKey,
+      spriteSetKey: parsedSetKey,
       animation: parsedAnimation,
       fps: parsedFps,
+      frames: {
+        key: parsedSetKey,
+        path: parsedSpritesheetPath,
+        map: parsedFrames,
+      },
     };
   } catch {
     return null;

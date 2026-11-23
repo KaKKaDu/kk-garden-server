@@ -4,6 +4,7 @@ import type {
   WithId,
 } from "@kk-garden/shared/types";
 import { isSpritesheetAssetKey } from "@kk-garden/shared/assets";
+import { parseReportInteger } from "@lib/generations/reports/report-number.ts";
 
 export type StaticReportElement = WithId<GridDrawerElement>;
 
@@ -104,14 +105,6 @@ const generateVisualSignature = (element: StaticReportElement): string => {
   ].join("|");
 };
 
-const parseNumber = (value: string, label: string): number => {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) {
-    throw new Error(`${label} is not a number`);
-  }
-  return parsed;
-};
-
 const parseVisualSignature = (
   signature: string,
 ): Nullable<StaticReportElement> => {
@@ -120,29 +113,35 @@ const parseVisualSignature = (
     if (segments.length !== 14) {
       throw new Error("Invalid signature segments");
     }
-    const parsedIndex: number = parseNumber(segments[0], "Index");
-    const parsedRow: number = parseNumber(segments[1], "Row");
-    const parsedColumn: number = parseNumber(segments[2], "Column");
-    const parsedInnerX: number = parseNumber(segments[3], "Inner X");
-    const parsedInnerY: number = parseNumber(segments[4], "Inner Y");
-    const parsedWidth: number = parseNumber(segments[5], "Width");
-    const parsedHeight: number = parseNumber(segments[6], "Height");
+    const parsedIndex: number = parseReportInteger(segments[0], "Index");
+    const parsedRow: number = parseReportInteger(segments[1], "Row");
+    const parsedColumn: number = parseReportInteger(segments[2], "Column");
+    const parsedInnerX: number = parseReportInteger(segments[3], "Inner X");
+    const parsedInnerY: number = parseReportInteger(segments[4], "Inner Y");
+    const parsedWidth: number = parseReportInteger(segments[5], "Width");
+    const parsedHeight: number = parseReportInteger(segments[6], "Height");
     const parsedPath: string = segments[7];
     if (!isSpritesheetAssetKey(parsedPath)) {
       throw new Error("Spritesheet path is not a valid spritesheet asset key");
     }
     const parsedId: string = segments[8];
-    const parsedElementX: number = parseNumber(segments[9], "Element X");
-    const parsedElementY: number = parseNumber(segments[10], "Element Y");
-    const parsedElementWidth: number = parseNumber(
+    const parsedElementX: number = parseReportInteger(segments[9], "Element X");
+    const parsedElementY: number = parseReportInteger(
+      segments[10],
+      "Element Y",
+    );
+    const parsedElementWidth: number = parseReportInteger(
       segments[11],
       "Element width",
     );
-    const parsedElementHeight: number = parseNumber(
+    const parsedElementHeight: number = parseReportInteger(
       segments[12],
       "Element height",
     );
-    const parsedDensity: number = parseNumber(segments[13], "Element density");
+    const parsedDensity: number = parseReportInteger(
+      segments[13],
+      "Element density",
+    );
     return {
       index: parsedIndex,
       cell: {
