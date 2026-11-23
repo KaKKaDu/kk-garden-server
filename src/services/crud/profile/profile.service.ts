@@ -194,6 +194,7 @@ export class ProfileService {
             ).accent,
           },
           avatar,
+          lookupCode: profile?.lookupCode ?? null,
         };
       },
     );

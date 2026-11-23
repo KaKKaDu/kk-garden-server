@@ -5,7 +5,7 @@ import type {
 } from "@kk-garden/shared/types";
 import { isSpritesheetAssetKey } from "@kk-garden/shared/assets";
 
-export type StaticReportElement = WithId<Omit<GridDrawerElement, "element">>;
+export type StaticReportElement = WithId<GridDrawerElement>;
 
 const compareStaticReportElements = (
   a: StaticReportElement,
@@ -59,6 +59,29 @@ const compareStaticReportElements = (
     return aHeight - bHeight;
   }
 
+  if (a.element.x !== b.element.x) {
+    return a.element.x - b.element.x;
+  }
+
+  if (a.element.y !== b.element.y) {
+    return a.element.y - b.element.y;
+  }
+
+  if (a.element.width !== b.element.width) {
+    return a.element.width - b.element.width;
+  }
+
+  if (a.element.height !== b.element.height) {
+    return a.element.height - b.element.height;
+  }
+
+  const aDensity = a.element.density ?? 0;
+  const bDensity = b.element.density ?? 0;
+
+  if (aDensity !== bDensity) {
+    return aDensity - bDensity;
+  }
+
   return 0;
 };
 
@@ -73,7 +96,20 @@ const generateVisualSignature = (element: StaticReportElement): string => {
     element.sizes?.height ?? 0,
     element.spritesheetPath,
     element.id,
+    element.element.x,
+    element.element.y,
+    element.element.width,
+    element.element.height,
+    element.element.density ?? 0,
   ].join("|");
+};
+
+const parseNumber = (value: string, label: string): number => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    throw new Error(`${label} is not a number`);
+  }
+  return parsed;
 };
 
 const parseVisualSignature = (
@@ -81,47 +117,44 @@ const parseVisualSignature = (
 ): Nullable<StaticReportElement> => {
   try {
     const segments: string[] = signature.split("|");
-    if (segments.length !== 9) {
+    if (segments.length !== 14) {
       throw new Error("Invalid signature segments");
     }
-    const parsedIndex: number = parseInt(segments[0]);
-    if (isNaN(parsedIndex)) {
-      throw new Error("Index is not a number");
-    }
-    const parsedRow: number = parseInt(segments[1]);
-    if (isNaN(parsedRow)) {
-      throw new Error("Row is not a number");
-    }
-    const parsedColumn: number = parseInt(segments[2]);
-    if (isNaN(parsedColumn)) {
-      throw new Error("Column is not a number");
-    }
-    const parsedInnerX: number = parseInt(segments[3]);
-    if (isNaN(parsedInnerX)) {
-      throw new Error("Inner X is not a number");
-    }
-    const parsedInnerY: number = parseInt(segments[4]);
-    if (isNaN(parsedInnerY)) {
-      throw new Error("Inner Y is not a number");
-    }
-    const parsedWidth: number = parseInt(segments[5]);
-    if (isNaN(parsedWidth)) {
-      throw new Error("Width is not a number");
-    }
-    const parsedHeight: number = parseInt(segments[6]);
-    if (isNaN(parsedHeight)) {
-      throw new Error("Height is not a number");
-    }
+    const parsedIndex: number = parseNumber(segments[0], "Index");
+    const parsedRow: number = parseNumber(segments[1], "Row");
+    const parsedColumn: number = parseNumber(segments[2], "Column");
+    const parsedInnerX: number = parseNumber(segments[3], "Inner X");
+    const parsedInnerY: number = parseNumber(segments[4], "Inner Y");
+    const parsedWidth: number = parseNumber(segments[5], "Width");
+    const parsedHeight: number = parseNumber(segments[6], "Height");
     const parsedPath: string = segments[7];
     if (!isSpritesheetAssetKey(parsedPath)) {
       throw new Error("Spritesheet path is not a valid spritesheet asset key");
     }
     const parsedId: string = segments[8];
+    const parsedElementX: number = parseNumber(segments[9], "Element X");
+    const parsedElementY: number = parseNumber(segments[10], "Element Y");
+    const parsedElementWidth: number = parseNumber(
+      segments[11],
+      "Element width",
+    );
+    const parsedElementHeight: number = parseNumber(
+      segments[12],
+      "Element height",
+    );
+    const parsedDensity: number = parseNumber(segments[13], "Element density");
     return {
       index: parsedIndex,
       cell: {
         row: parsedRow,
         column: parsedColumn,
+      },
+      element: {
+        x: parsedElementX,
+        y: parsedElementY,
+        width: parsedElementWidth,
+        height: parsedElementHeight,
+        density: parsedDensity,
       },
       innerCoordinates: {
         x: parsedInnerX,

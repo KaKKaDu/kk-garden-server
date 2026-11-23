@@ -51,10 +51,15 @@ export const verifyRootRoute: RouteFactory = (
 
         const verificationResult: OwnershipVerificationResult =
           verifyOwnershipResult.data;
+        const ownershipVerificationService: ReturnType<
+          typeof getOwnershipVerificationService
+        > = getOwnershipVerificationService();
 
         const response: VerifyRootResponse = {
           success:
-            getOwnershipVerificationService().isFullyVerified(
+            ownershipVerificationService.isFullyVerified(verificationResult),
+          percentage:
+            ownershipVerificationService.getVerificationPercentage(
               verificationResult,
             ),
           data: verificationResult,

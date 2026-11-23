@@ -47,6 +47,18 @@ export class OwnershipVerificationService {
     );
   }
 
+  public getVerificationPercentage(
+    result: OwnershipVerificationResult,
+  ): number {
+    const points: OwnershipVerificationPoint[] = Object.values(result);
+    const successfulPoints: number = points.filter(
+      (point: OwnershipVerificationPoint): boolean =>
+        point.status === "success",
+    ).length;
+
+    return Math.round((successfulPoints / points.length) * 100);
+  }
+
   public async verifyOwnership(
     userId: UserId,
   ): Promise<SuccessDataAny<OwnershipVerificationResult>> {
