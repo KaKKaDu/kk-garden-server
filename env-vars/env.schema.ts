@@ -33,6 +33,9 @@ export const serverEnvSchema = z
       .string()
       .min(1, { message: "MONGODB_DB_NAME is required" }),
     MONGODB_URI: z.string().min(1, { message: "MONGODB_URI is required" }),
+    VISUALISATION_HASH_SECRET: z.string().min(32, {
+      message: "VISUALISATION_HASH_SECRET must contain at least 32 characters",
+    }),
     SIGNATURE_PRIVATE_KEY: z
       .string()
       .min(1, { message: "SIGNATURE_PRIVATE_KEY is required" }),

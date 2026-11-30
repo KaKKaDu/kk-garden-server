@@ -39,6 +39,15 @@ export class OwnershipService {
     },
   );
 
+  hasOwnershipForUser = transactional(
+    async (
+      userId: string,
+      session: Nullable<ClientSession>,
+    ): Promise<SuccessDataAny<{ exists: boolean }>> => {
+      return this.repository.hasOwnershipForUser(userId, session);
+    },
+  );
+
   getBySignatureId = transactional(
     async (
       signatureId: string,

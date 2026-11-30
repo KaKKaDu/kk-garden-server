@@ -164,6 +164,17 @@ export class VisualisationPendingService {
         const pendingVisualisation: VisualisationPendingDto =
           pendingVisualisationResult.data;
 
+        const verificationResult = this.visualisationService.verify(
+          visualisationId,
+          pendingVisualisation.data,
+        );
+        if (!verificationResult.success) {
+          throw (
+            verificationResult.errors[0] ??
+            new Error("Pending visualisation hash verification failed")
+          );
+        }
+
         const finalizedExistsResult: SuccessDataAny<{ exists: boolean }> =
           await this.visualisationService.existsById(
             pendingVisualisation._id,

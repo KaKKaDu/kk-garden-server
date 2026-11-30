@@ -1,8 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { getGardenPaymentService } from "@/services/crud/garden-payment/index.ts";
 import { gardenPaymentCreateRoute } from "@/routes/payments/garden-payment-create.route.ts";
+import { gardenGiftPaymentCreateRoute } from "@/routes/payments/gifts/garden-gift-payment-create.route.ts";
 import { gardenPaymentCurrentRoute } from "@/routes/payments/current/garden-payment-current.route.ts";
 import { gardenPaymentGetRoute } from "@/routes/payments/paymentId/garden-payment-get.route.ts";
+import { gardenPaymentInvitationRetryRoute } from "@/routes/payments/paymentId/invitation/retry/garden-payment-invitation-retry.route.ts";
 import { gardenPaymentMockConfirmRoute } from "@/routes/payments/paymentId/mock-confirm/garden-payment-mock-confirm.route.ts";
 import type { RouteFactory } from "@/types/route.types.ts";
 import { registerAuthGuard } from "@lib/routes/auth-guard/auth-guard.ts";
@@ -15,8 +17,10 @@ export const paymentRoutes = async (
   const paymentService = getGardenPaymentService();
   const routes: RouteFactory[] = [
     gardenPaymentCreateRoute,
+    gardenGiftPaymentCreateRoute,
     gardenPaymentCurrentRoute,
     gardenPaymentGetRoute,
+    gardenPaymentInvitationRetryRoute,
   ];
   if (paymentService.mockConfirmationEnabled) {
     routes.push(gardenPaymentMockConfirmRoute);

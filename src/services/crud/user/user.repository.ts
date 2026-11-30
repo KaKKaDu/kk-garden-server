@@ -95,4 +95,25 @@ export class UserRepository {
       );
     },
   );
+
+  findByEmail = transactional(
+    async (
+      email: string,
+      session: Nullable<ClientSession>,
+    ): Promise<SuccessDataAny<{ user: Nullable<User> }>> => {
+      return this.mongoService.execute<{ user: Nullable<User> }>(
+        async (db: Mongoose): Promise<{ user: Nullable<User> }> => {
+          const document: BetterAuthUserDocument | null =
+            await this.getCollection(db).findOne(
+              { email },
+              { session: session ?? undefined },
+            );
+          return {
+            user: document ? this.toDto(document) : null,
+          };
+        },
+        "UserRepository.findByEmail",
+      );
+    },
+  );
 }

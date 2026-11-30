@@ -160,15 +160,18 @@ export class GardenPaymentRepository {
   findPaidForRecipient = transactional(
     async (
       recipientEmail: string,
-      recipientUserId: string,
+      recipientUserId: Nullable<string>,
       session: Nullable<ClientSession>,
     ): Promise<SuccessDataAny<{ payment: Nullable<GardenPayment> }>> => {
       return this.mongoService.execute(
         async (db: Mongoose): Promise<{ payment: Nullable<GardenPayment> }> => {
-          const query = this.getModel(db).findOne({
-            state: "paid",
-            $or: [{ recipientEmail }, { recipientUserId }],
-          });
+          const filter = recipientUserId
+            ? {
+                state: "paid" as const,
+                $or: [{ recipientEmail }, { recipientUserId }],
+              }
+            : { state: "paid" as const, recipientEmail };
+          const query = this.getModel(db).findOne(filter);
           if (session) query.session(session);
           const document: Nullable<DocumentLike> = await query.exec();
           return {
@@ -239,6 +242,57 @@ export class GardenPaymentRepository {
     },
   );
 
+  updateInvitationEmailStatus = transactional(
+    async (
+      paymentId: string,
+      payerId: string,
+      status: "sent" | "failed",
+      session: Nullable<ClientSession>,
+    ): Promise<SuccessDataAny<{ payment: Nullable<GardenPayment> }>> => {
+      return this.mongoService.execute(
+        async (db: Mongoose): Promise<{ payment: Nullable<GardenPayment> }> => {
+          const model: Model<GardenPayment> = this.getModel(db);
+          const options = {
+            returnDocument: "after" as const,
+            runValidators: true,
+            ...(session ? { session } : {}),
+          };
+          const document: Nullable<DocumentLike> =
+            status === "failed"
+              ? await model
+                  .findOneAndUpdate(
+                    {
+                      _id: paymentId,
+                      paidByUserId: payerId,
+                      isGift: true,
+                      state: "paid",
+                      invitationEmailStatus: { $ne: "sent" },
+                    },
+                    { $set: { invitationEmailStatus: status } },
+                    options,
+                  )
+                  .exec()
+              : await model
+                  .findOneAndUpdate(
+                    {
+                      _id: paymentId,
+                      paidByUserId: payerId,
+                      isGift: true,
+                      state: "paid",
+                    },
+                    { $set: { invitationEmailStatus: status } },
+                    options,
+                  )
+                  .exec();
+          return {
+            payment: document ? this.toGardenPayment(document) : null,
+          };
+        },
+        "GardenPaymentRepository.updateInvitationEmailStatus",
+      );
+    },
+  );
+
   findPendingSelfPayment = transactional(
     async (
       payerId: string,
@@ -260,6 +314,31 @@ export class GardenPaymentRepository {
           };
         },
         "GardenPaymentRepository.findPendingSelfPayment",
+      );
+    },
+  );
+
+  findPendingGiftPayment = transactional(
+    async (
+      payerId: string,
+      recipientEmail: string,
+      session: Nullable<ClientSession>,
+    ): Promise<SuccessDataAny<{ payment: Nullable<GardenPayment> }>> => {
+      return this.mongoService.execute(
+        async (db: Mongoose): Promise<{ payment: Nullable<GardenPayment> }> => {
+          const query = this.getModel(db).findOne({
+            paidByUserId: payerId,
+            recipientEmail,
+            isGift: true,
+            state: "pending",
+          });
+          if (session) query.session(session);
+          const document: Nullable<DocumentLike> = await query.exec();
+          return {
+            payment: document ? this.toGardenPayment(document) : null,
+          };
+        },
+        "GardenPaymentRepository.findPendingGiftPayment",
       );
     },
   );

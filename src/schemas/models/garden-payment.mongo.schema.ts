@@ -1,4 +1,5 @@
 import {
+  GardenPaymentInvitationStatusSchema,
   GardenPaymentSchema,
   GardenPaymentStateSchema,
 } from "@kk-garden/shared/schemas";
@@ -11,6 +12,10 @@ export const GardenPaymentMongoSchema = new Schema<GardenPayment>(
     recipientEmail: { type: String, required: true },
     recipientUserId: { type: String, default: null },
     isGift: { type: Boolean, required: true },
+    invitationEmailStatus: {
+      type: String,
+      enum: GardenPaymentInvitationStatusSchema.options,
+    },
     paidByUserId: { type: String, default: null },
     state: {
       type: String,
@@ -55,6 +60,19 @@ GardenPaymentMongoSchema.index(
     partialFilterExpression: {
       state: "pending",
       isGift: false,
+      paidByUserId: { $type: "string" },
+    },
+  },
+);
+
+GardenPaymentMongoSchema.index(
+  { paidByUserId: 1, recipientEmail: 1 },
+  {
+    unique: true,
+    name: "garden_payment_pending_gift_unique",
+    partialFilterExpression: {
+      state: "pending",
+      isGift: true,
       paidByUserId: { $type: "string" },
     },
   },

@@ -23,4 +23,13 @@ export class UserService {
       return this.repository.getById(id, session);
     },
   );
+
+  findByEmail = transactional(
+    async (
+      email: string,
+      session: Nullable<ClientSession>,
+    ): Promise<SuccessDataAny<{ user: Nullable<User> }>> => {
+      return this.repository.findByEmail(email, session);
+    },
+  );
 }

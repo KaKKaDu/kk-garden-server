@@ -7,6 +7,13 @@ out of source control. The schema validates MongoDB, Better Auth, email, client
 origin, and private R2 settings. Review the profile/avatar deployment notes in
 [`../.agents/plans/user-profile.md`](../.agents/plans/user-profile.md).
 
+`VISUALISATION_HASH_SECRET` is a stable HMAC-SHA-256 key for version 2
+visualisation IDs. Generate it with `npm run generate:visualisation-hash-secret`
+and use the same value on every server. Do not rotate it without planning how
+existing visualisation IDs will be replaced.
+Runtime accepts only version 2 IDs; it does not retain the previous
+unkeyed-hash verification path.
+
 For local development, run `npm run dev`. For deployment, run `npm run build`
 then `npm start`. Startup initializes the account-tombstone, avatar-upload,
 rate-limit, pending-visualisation, and Agenda indexes, then starts the

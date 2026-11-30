@@ -3,19 +3,27 @@ import type {
   CurrentGardenPaymentResponse,
   GardenPaymentResponse,
 } from "@kk-garden/shared/schemas";
-import type { GardenPayment, Nullable } from "@kk-garden/shared/types";
+import { GardenPaymentRecipientEmailSchema } from "@kk-garden/shared/schemas";
+import { DEFAULT_PROFILE_ACCENT_HEX } from "@kk-garden/shared/constants";
+import type { GardenPayment, Nullable, Profile } from "@kk-garden/shared/types";
 import type { GardenPaymentRepository } from "@/services/crud/garden-payment/garden-payment.repository.ts";
+import type { GiftInvitationEmailAdapter } from "@/services/crud/garden-payment/gift-invitation-email.adapter.ts";
 import type { MockPaymentAdapter } from "@/services/crud/garden-payment/mock-payment.adapter.ts";
 import type { MockPaymentConfirmation } from "@/services/crud/garden-payment/types.ts";
+import type { ProfileService } from "@/services/crud/profile/profile.service.ts";
+import type { ProfileLookup } from "@/services/crud/profile/types.ts";
 import type { GardenPaymentTransactionService } from "@/services/transactions/garden-payment/garden-payment-transaction.service.ts";
 import { captureSuccessData } from "@/utils/capture-success-data.ts";
 import { requireData } from "@/utils/require-data.ts";
+import { Logger } from "@lib/logs/logger.ts";
 
 export class GardenPaymentService {
   constructor(
     private readonly repository: GardenPaymentRepository,
     private readonly mockPaymentAdapter: MockPaymentAdapter,
     private readonly transactions: GardenPaymentTransactionService,
+    private readonly giftInvitationEmailAdapter: GiftInvitationEmailAdapter,
+    private readonly profileService: ProfileService,
     public readonly mockConfirmationEnabled: boolean,
   ) {}
 
@@ -39,6 +47,33 @@ export class GardenPaymentService {
         const payment: GardenPayment = requireData(
           await this.transactions.createSelfPayment(userId, emailVerified),
           "Payment could not be created",
+        );
+        return this.toResponse(payment);
+      },
+    );
+  }
+
+  createGiftPayment(
+    payerId: string,
+    recipientEmail: string,
+  ): Promise<SuccessDataAny<GardenPaymentResponse>> {
+    return captureSuccessData(
+      "GardenPaymentService.createGiftPayment",
+      async (): Promise<GardenPaymentResponse> => {
+        if (!this.mockConfirmationEnabled) {
+          throw new AppError({
+            status: 503,
+            message: "No payment provider is currently available",
+          });
+        }
+        const normalizedRecipientEmail: string =
+          GardenPaymentRecipientEmailSchema.parse(recipientEmail);
+        const payment: GardenPayment = requireData(
+          await this.transactions.createGiftPayment(
+            payerId,
+            normalizedRecipientEmail,
+          ),
+          "Gift payment could not be created",
         );
         return this.toResponse(payment);
       },
@@ -136,6 +171,21 @@ export class GardenPaymentService {
 
         const confirmation: MockPaymentConfirmation =
           this.mockPaymentAdapter.createConfirmation(payment);
+        if (payment.isGift) {
+          const giftConfirmation = requireData(
+            await this.transactions.confirmGiftPayment(
+              payerId,
+              paymentId,
+              confirmation,
+            ),
+            "Gift payment could not be confirmed",
+          );
+          if (!giftConfirmation.wasJustPaid) {
+            return this.toResponse(giftConfirmation.payment);
+          }
+          return this.deliverGiftInvitation(payerId, giftConfirmation.payment);
+        }
+
         const transition = requireData(
           await this.repository.confirmPendingMockPayment.direct(
             paymentId,
@@ -163,12 +213,87 @@ export class GardenPaymentService {
     );
   }
 
+  retryGiftInvitation(
+    payerId: string,
+    paymentId: string,
+  ): Promise<SuccessDataAny<GardenPaymentResponse>> {
+    return captureSuccessData(
+      "GardenPaymentService.retryGiftInvitation",
+      async (): Promise<GardenPaymentResponse> => {
+        const payment: GardenPayment = requireData(
+          await this.repository.getByIdForPayer.direct(paymentId, payerId),
+          "Payment not found",
+        );
+        if (!payment.isGift || payment.state !== "paid") {
+          throw new AppError({
+            status: 409,
+            message: "Only paid gift invitations can be retried",
+          });
+        }
+        if (payment.invitationEmailStatus === "sent") {
+          return this.toResponse(payment);
+        }
+        return this.deliverGiftInvitation(payerId, payment);
+      },
+    );
+  }
+
+  private async deliverGiftInvitation(
+    payerId: string,
+    payment: GardenPayment,
+  ): Promise<GardenPaymentResponse> {
+    const accentHex: string = await this.getPayerAccentHex(payerId);
+    const deliveryResult: SuccessDataAny<{ sent: true }> =
+      await this.giftInvitationEmailAdapter.sendInvitation(
+        payment.recipientEmail,
+        accentHex,
+      );
+    const status: "sent" | "failed" = deliveryResult.success
+      ? "sent"
+      : "failed";
+    const statusUpdate = requireData(
+      await this.repository.updateInvitationEmailStatus.direct(
+        payment._id,
+        payerId,
+        status,
+      ),
+      "Gift invitation status could not be saved",
+    );
+    if (statusUpdate.payment) {
+      return this.toResponse(statusUpdate.payment);
+    }
+
+    const latest: GardenPayment = requireData(
+      await this.repository.getByIdForPayer.direct(payment._id, payerId),
+      "Payment not found",
+    );
+    return this.toResponse(latest);
+  }
+
+  private async getPayerAccentHex(payerId: string): Promise<string> {
+    const profileResult: SuccessDataAny<ProfileLookup> =
+      await this.profileService.getById.direct(payerId);
+    if (!profileResult.success || !profileResult.data) {
+      Logger.warn(
+        JSON.stringify({
+          event: "garden_payment.invitation_theme_fallback",
+          reason: "profile_lookup_failed",
+        }),
+      );
+      return DEFAULT_PROFILE_ACCENT_HEX;
+    }
+
+    const profile: Nullable<Profile> = profileResult.data.profile;
+    return profile?.accentHex ?? DEFAULT_PROFILE_ACCENT_HEX;
+  }
+
   private toResponse(payment: GardenPayment): GardenPaymentResponse {
     return {
       payment: {
         paymentId: payment._id,
         state: payment.state,
         isGift: payment.isGift,
+        invitationEmailStatus: payment.invitationEmailStatus,
         createdAt: payment.createdAt,
         paidAt: payment.paidAt,
       },

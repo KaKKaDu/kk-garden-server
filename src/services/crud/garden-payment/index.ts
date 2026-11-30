@@ -1,10 +1,14 @@
 import { GardenPaymentRepository } from "@/services/crud/garden-payment/garden-payment.repository.ts";
 import { GardenPaymentService } from "@/services/crud/garden-payment/garden-payment.service.ts";
+import { GiftInvitationEmailAdapter } from "@/services/crud/garden-payment/gift-invitation-email.adapter.ts";
 import { MockPaymentAdapter } from "@/services/crud/garden-payment/mock-payment.adapter.ts";
+import { getProfileService } from "@/services/crud/profile/index.ts";
 import { getGardenPaymentTransactionService } from "@/services/transactions/garden-payment/index.ts";
 import { getEnvService } from "@/services/env/index.ts";
 import { getMongoService } from "@/services/mongo/index.ts";
 import type { Nullable } from "@kk-garden/shared/types";
+import { Resend } from "resend";
+import { parseClientOrigins } from "@/lib/auth/auth-origins.ts";
 
 const repositorySingleton: GardenPaymentRepository =
   new GardenPaymentRepository(getMongoService());
@@ -39,10 +43,35 @@ export const getGardenPaymentService = (): GardenPaymentService => {
     );
   }
 
+  const resendApiKey: Nullable<string> =
+    getEnvService().getRawEnvValue("RESEND_API_KEY");
+  const emailFrom: Nullable<string> =
+    getEnvService().getRawEnvValue("EMAIL_FROM");
+  const rawClientOrigins: Nullable<string> =
+    getEnvService().getRawEnvValue("CLIENT_ORIGINS");
+  if (!resendApiKey || !emailFrom || !rawClientOrigins) {
+    throw new Error(
+      "RESEND_API_KEY, EMAIL_FROM, and CLIENT_ORIGINS are required for gift invitations",
+    );
+  }
+  const clientOrigin: string | undefined = parseClientOrigins(
+    rawClientOrigins,
+    nodeEnvironment === "production",
+  )[0];
+  if (!clientOrigin) {
+    throw new Error("CLIENT_ORIGINS must contain a client origin");
+  }
+
   serviceSingleton = new GardenPaymentService(
     repositorySingleton,
     new MockPaymentAdapter(),
     getGardenPaymentTransactionService(),
+    new GiftInvitationEmailAdapter(
+      new Resend(resendApiKey),
+      emailFrom,
+      new URL("/sign-in", clientOrigin).toString(),
+    ),
+    getProfileService(),
     mockPaymentsEnabled,
   );
   return serviceSingleton;

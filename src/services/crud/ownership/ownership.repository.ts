@@ -96,6 +96,24 @@ export class OwnershipRepository {
     },
   );
 
+  hasOwnershipForUser = transactional(
+    async (
+      userId: string,
+      session: Nullable<ClientSession>,
+    ): Promise<SuccessDataAny<{ exists: boolean }>> => {
+      return this.mongoService.execute<{ exists: boolean }>(
+        async (db: Mongoose): Promise<{ exists: boolean }> => {
+          const query = this.getModel(db).exists({ userId });
+          if (session) {
+            query.session(session);
+          }
+          return { exists: (await query.exec()) !== null };
+        },
+        "OwnershipRepository.hasOwnershipForUser",
+      );
+    },
+  );
+
   getBySignatureId = transactional(
     async (
       signatureId: string,

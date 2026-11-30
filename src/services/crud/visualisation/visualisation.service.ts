@@ -12,22 +12,41 @@ import { gardenDrawDataTransformer } from "@kk-garden/shared/transformers";
 import { generateGardenDrawDataReport } from "@lib/generations/reports/garden-draw-data-report.ts";
 import { transactional } from "@/types/mongo.types.ts";
 import crypto from "node:crypto";
+import { getEnvService } from "@/services/env/index.ts";
+
+const visualisationHashPrefix = "v2_";
+const visualisationHashDomain = "kk-garden-visualisation:v2\u0000";
+const visualisationHashIdPattern = /^v2_[0-9a-f]{64}$/;
+
+const parseVisualisationHashId = (hashId: string): string | null => {
+  const match: RegExpExecArray | null = visualisationHashIdPattern.exec(hashId);
+  return match?.[0] ?? null;
+};
 
 export class VisualisationService {
   constructor(private readonly repository: VisualisationRepository) {}
 
   resolveHashId(data: GardenDrawDataDto): SuccessDataAny<string> {
     try {
+      const secret: Nullable<string> = getEnvService().getRawEnvValue(
+        "VISUALISATION_HASH_SECRET",
+      );
+      if (!secret) {
+        throw new Error("VISUALISATION_HASH_SECRET is not configured");
+      }
+
       const drawData: Nullable<GardenDrawData> =
         gardenDrawDataTransformer.fromDto(data);
       if (!drawData) {
         throw new Error("Invalid data");
       }
 
-      const hashId: string = crypto.hash(
-        "sha256",
-        generateGardenDrawDataReport(drawData),
-      );
+      const digest: string = crypto
+        .createHmac("sha256", secret)
+        .update(visualisationHashDomain)
+        .update(generateGardenDrawDataReport(drawData))
+        .digest("hex");
+      const hashId: string = `${visualisationHashPrefix}${digest}`;
       return { success: true, data: hashId };
     } catch (e: unknown) {
       return handleError<string>(e);
@@ -105,6 +124,10 @@ export class VisualisationService {
 
   verify(hashId: string, data: GardenDrawDataDto): SuccessDataAny {
     try {
+      if (!parseVisualisationHashId(hashId)) {
+        throw new Error("Invalid version 2 visualisation hash ID");
+      }
+
       const hashIdResult: SuccessDataAny<string> = this.resolveHashId(data);
       if (!hashIdResult.success || !hashIdResult.data) {
         throw new Error("Failed to resolve hash id");
