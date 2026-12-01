@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { getGardenPaymentService } from "@/services/crud/garden-payment/index.ts";
 import { gardenPaymentCreateRoute } from "@/routes/payments/garden-payment-create.route.ts";
 import { gardenGiftPaymentCreateRoute } from "@/routes/payments/gifts/garden-gift-payment-create.route.ts";
+import { gardenGiftPaymentHistoryRoute } from "@/routes/payments/gifts/garden-gift-payment-history.route.ts";
 import { gardenPaymentCurrentRoute } from "@/routes/payments/current/garden-payment-current.route.ts";
 import { gardenPaymentGetRoute } from "@/routes/payments/paymentId/garden-payment-get.route.ts";
 import { gardenPaymentInvitationRetryRoute } from "@/routes/payments/paymentId/invitation/retry/garden-payment-invitation-retry.route.ts";
@@ -18,6 +19,7 @@ export const paymentRoutes = async (
   const routes: RouteFactory[] = [
     gardenPaymentCreateRoute,
     gardenGiftPaymentCreateRoute,
+    gardenGiftPaymentHistoryRoute,
     gardenPaymentCurrentRoute,
     gardenPaymentGetRoute,
     gardenPaymentInvitationRetryRoute,

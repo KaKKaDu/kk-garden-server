@@ -18,6 +18,7 @@ export class GiftInvitationEmailAdapter {
 
   async sendInvitation(
     recipientEmail: string,
+    payerEmail: string,
     accentHex: string,
   ): Promise<SuccessDataAny<{ sent: true }>> {
     let result: SuccessDataAny<{ sent: true }>;
@@ -25,7 +26,7 @@ export class GiftInvitationEmailAdapter {
       const { error } = await this.resend.emails.send({
         from: this.sender,
         to: recipientEmail,
-        ...this.createContent(accentHex),
+        ...this.createContent(payerEmail, accentHex),
       });
       if (error) {
         throw new AppError({
@@ -53,12 +54,17 @@ export class GiftInvitationEmailAdapter {
     return result;
   }
 
-  private createContent(accentHex: string): GiftInvitationEmailContent {
+  private createContent(
+    payerEmail: string,
+    accentHex: string,
+  ): GiftInvitationEmailContent {
     const palette = createProfilePalette(accentHex);
     const escapedUrl: string = this.escapeHtml(this.signInUrl);
+    const escapedPayerEmail: string = this.escapeHtml(payerEmail);
     const subject: string = "A garden gift is waiting for you";
     const text: string = [
       "Someone has gifted you a kk-garden payment.",
+      `This gift was sent by ${payerEmail}.`,
       "Sign in or create an account using this email address, then assign your garden.",
       "",
       `Continue at: ${this.signInUrl}`,
@@ -78,6 +84,7 @@ export class GiftInvitationEmailAdapter {
             <p style="margin:0 0 24px;color:${palette.accentText};font-size:15px;font-weight:700;letter-spacing:0.04em;">kk-garden</p>
             <h1 style="margin:0 0 12px;color:${palette.onSurface};font-size:24px;line-height:1.3;font-weight:700;">${this.escapeHtml(subject)}</h1>
             <p style="margin:0 0 12px;color:${palette.onSurface};font-size:16px;line-height:1.5;">Someone has gifted you a kk-garden payment.</p>
+            <p style="margin:0 0 12px;color:${palette.onSurface};font-size:16px;line-height:1.5;">This gift was sent by ${escapedPayerEmail}.</p>
             <p style="margin:0 0 24px;color:${palette.onSurface};font-size:16px;line-height:1.5;">Sign in or create an account using this email address, then assign your garden.</p>
             <a href="${escapedUrl}" style="display:inline-block;padding:14px 20px;border-radius:8px;background-color:${palette.accent};color:${palette.onAccent};font-size:16px;font-weight:700;text-decoration:none;">Continue to kk-garden</a>
           </td>

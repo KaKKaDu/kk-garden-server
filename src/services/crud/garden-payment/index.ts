@@ -3,6 +3,7 @@ import { GardenPaymentService } from "@/services/crud/garden-payment/garden-paym
 import { GiftInvitationEmailAdapter } from "@/services/crud/garden-payment/gift-invitation-email.adapter.ts";
 import { MockPaymentAdapter } from "@/services/crud/garden-payment/mock-payment.adapter.ts";
 import { getProfileService } from "@/services/crud/profile/index.ts";
+import { getUserService } from "@/services/crud/user/index.ts";
 import { getGardenPaymentTransactionService } from "@/services/transactions/garden-payment/index.ts";
 import { getEnvService } from "@/services/env/index.ts";
 import { getMongoService } from "@/services/mongo/index.ts";
@@ -72,6 +73,7 @@ export const getGardenPaymentService = (): GardenPaymentService => {
       new URL("/sign-in", clientOrigin).toString(),
     ),
     getProfileService(),
+    getUserService(),
     mockPaymentsEnabled,
   );
   return serviceSingleton;

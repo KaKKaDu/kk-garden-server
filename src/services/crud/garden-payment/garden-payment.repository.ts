@@ -133,6 +133,38 @@ export class GardenPaymentRepository {
     },
   );
 
+  listGiftHistoryForPayer = transactional(
+    async (
+      payerId: string,
+      page: number,
+      pageSize: number,
+      session: Nullable<ClientSession>,
+    ): Promise<
+      SuccessDataAny<{ items: GardenPayment[]; hasNextPage: boolean }>
+    > => {
+      return this.mongoService.execute(
+        async (
+          db: Mongoose,
+        ): Promise<{ items: GardenPayment[]; hasNextPage: boolean }> => {
+          const query = this.getModel(db)
+            .find({ paidByUserId: payerId, isGift: true })
+            .sort({ createdAt: -1, _id: -1 })
+            .skip((page - 1) * pageSize)
+            .limit(pageSize + 1);
+          if (session) query.session(session);
+          const documents: DocumentLike[] = await query.exec();
+          return {
+            items: documents
+              .slice(0, pageSize)
+              .map((document) => this.toGardenPayment(document)),
+            hasNextPage: documents.length > pageSize,
+          };
+        },
+        "GardenPaymentRepository.listGiftHistoryForPayer",
+      );
+    },
+  );
+
   findCurrentForRecipient = transactional(
     async (
       recipientUserId: string,

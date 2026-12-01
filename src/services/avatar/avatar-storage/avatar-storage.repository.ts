@@ -34,7 +34,7 @@ const avatarStorageVariables = Variables.of({
   "staging-prefix": "avatars/staging/",
   "final-prefix": "avatars/final/",
   "upload-expiry-seconds": 900,
-  "read-expiry-seconds": 300,
+  "read-expiry-seconds": 12 * 60 * 60,
   "max-avatar-bytes": 5_000_000,
   "object-cache-control": "private, no-store",
   "object-id-pattern":

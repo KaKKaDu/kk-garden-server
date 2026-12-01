@@ -78,5 +78,10 @@ GardenPaymentMongoSchema.index(
   },
 );
 
+GardenPaymentMongoSchema.index(
+  { paidByUserId: 1, isGift: 1, createdAt: -1, _id: -1 },
+  { name: "garden_payment_gift_history_by_payer" },
+);
+
 export const parseGardenPayment = (payload: unknown): GardenPayment =>
   GardenPaymentSchema.parse(payload);
