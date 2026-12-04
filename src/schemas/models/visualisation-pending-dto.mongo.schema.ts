@@ -1,7 +1,7 @@
 import { VisualisationPendingDtoSchema } from "@kk-garden/shared/schemas";
 import type { VisualisationPendingDto } from "@kk-garden/shared/types";
 import { Schema } from "mongoose";
-import { GardenDrawDataDtoMongoSchema } from "@/schemas/index.ts";
+import { GardenDrawDataDtoMongoSchema } from "./garden-draw-data-dto.mongo.schema.ts";
 
 export const VisualisationPendingDtoMongoSchema =
   new Schema<VisualisationPendingDto>(

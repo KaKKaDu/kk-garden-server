@@ -3,19 +3,13 @@ export {
   CoordinatesMongoSchema,
   SizeMeasuresMongoSchema,
 } from "./common.mongo.schema.ts";
-export {
-  GridDrawerElementMongoSchema,
-  GridDrawerElementWithIdMongoSchema,
-} from "./grid-drawer-element.mongo.schema.ts";
+export { GridDrawerElementWithIdMongoSchema } from "./grid-drawer-element.mongo.schema.ts";
 export { AnimatedSpriteDtoMongoSchema } from "./animated-sprite-dto.mongo.schema.ts";
 export { SpriteDataDtoMongoSchema } from "./sprite-data-dto.mongo.schema.ts";
 export { SpritesheetPathMongoField } from "./spritesheet-path.mongo.schema.ts";
 export { SpritesheetElementMongoSchema } from "./spritesheet-element.mongo.schema.ts";
 export { SpritesheetSetDtoMongoSchema } from "./spritesheet-set-dto.mongo.schema.ts";
-export {
-  GardenDrawDataDtoMongoSchema,
-  parseGardenDrawDataDto,
-} from "./garden-draw-data-dto.mongo.schema.ts";
+export { GardenDrawDataDtoMongoSchema } from "./garden-draw-data-dto.mongo.schema.ts";
 export {
   VisualisationDtoMongoSchema,
   parseVisualisationDto,

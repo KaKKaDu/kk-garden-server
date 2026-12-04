@@ -1,4 +1,3 @@
-import { GardenDrawDataDtoSchema } from "@kk-garden/shared/schemas";
 import type { GardenDrawDataDto } from "@kk-garden/shared/types";
 import { Schema } from "mongoose";
 import { GridDrawerElementWithIdMongoSchema } from "./grid-drawer-element.mongo.schema.ts";
@@ -39,6 +38,3 @@ export const GardenDrawDataDtoMongoSchema = new Schema<GardenDrawDataDto>(
     minimize: false,
   },
 );
-
-export const parseGardenDrawDataDto = (payload: unknown): GardenDrawDataDto =>
-  GardenDrawDataDtoSchema.parse(payload);
