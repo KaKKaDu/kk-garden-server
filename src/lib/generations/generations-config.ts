@@ -27,7 +27,6 @@ export const generationsConfig = {
       paths: 1,
       maxLength: 40,
       minLength: 15,
-      maxTurns: 3,
     },
   ),
   decorationConstants: new DecorationConstants(
