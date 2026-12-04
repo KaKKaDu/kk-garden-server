@@ -87,14 +87,6 @@ export class GridSimulator {
     return count;
   }
 
-  public logGrid(): void {
-    const stringedGrid: string = this.grid
-      .map((row: number[]) => row.join(" "))
-      .join("\n");
-    // eslint-disable-next-line no-console
-    console.log(stringedGrid);
-  }
-
   public getFreeCells(): Cell[] {
     const cells: Cell[] = [];
     for (let i: number = 0; i < this.grid.length; i++) {

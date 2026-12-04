@@ -9,7 +9,7 @@ import {
   generateAnimatedReport,
 } from "@lib/generations/reports/animated-report.ts";
 
-export const generateGardenDrawDataReport = (data: GardenDrawData) => {
+export const generateGardenDrawDataReport = (data: GardenDrawData): string => {
   const staticReports: string = `[${combineStaticReports([
     generateStaticReport(data.tile),
     generateStaticReport(data.stones),

@@ -8,10 +8,20 @@ import {
   type SpritesheetSetKey,
 } from "@kk-garden/shared/types";
 import { parseReportInteger } from "@lib/generations/reports/report-number.ts";
+import {
+  joinUniqueSignatures,
+  parseReports,
+} from "@lib/generations/reports/report-signatures.ts";
 
-export const generateFramesSignature = (
-  frames: SpritesheetSetDto,
-): string[] => {
+type AnimatedReportElement = Pick<SpriteData, "cell" | "coordinates"> & {
+  id: string;
+  spriteSetKey: SpritesheetSetKey;
+  animation: string[];
+  fps: number;
+  frames: SpritesheetSetDto;
+};
+
+const generateFramesSignature = (frames: SpritesheetSetDto): string[] => {
   const sortedFrames: [string, SpritesheetElement][] = Object.entries(
     frames.map,
   ).sort(([leftKey], [rightKey]): number => leftKey.localeCompare(rightKey));
@@ -30,32 +40,6 @@ export const generateFramesSignature = (
       ],
     ),
   ];
-};
-
-export type AnimatedReportElement = Pick<SpriteData, "cell" | "coordinates"> & {
-  id: string;
-  spriteSetKey: SpritesheetSetKey;
-  animation: string[];
-  fps: number;
-  frames: SpritesheetSetDto;
-};
-
-export const animatedReportElementsFromSpriteData = (
-  sprites: SpriteData[],
-): AnimatedReportElement[] => {
-  return sprites.map((sprite: SpriteData): AnimatedReportElement => {
-    const { cell, coordinates } = sprite;
-    const frames: SpritesheetSetDto = sprite.sprite.frames.toDto();
-    return {
-      id: sprite.sprite.key,
-      spriteSetKey: sprite.sprite.frames.id,
-      animation: sprite.sprite.animation,
-      fps: sprite.sprite.fps,
-      frames,
-      cell,
-      coordinates,
-    };
-  });
 };
 
 const getAnimationString = (animation: string[]): string => {
@@ -223,45 +207,34 @@ const parseVisualSignature = (
   }
 };
 
+export const animatedReportElementsFromSpriteData = (
+  sprites: SpriteData[],
+): AnimatedReportElement[] => {
+  return sprites.map((sprite: SpriteData): AnimatedReportElement => {
+    const { cell, coordinates } = sprite;
+    const frames: SpritesheetSetDto = sprite.sprite.frames.toDto();
+    return {
+      id: sprite.sprite.key,
+      spriteSetKey: sprite.sprite.frames.id,
+      animation: sprite.sprite.animation,
+      fps: sprite.sprite.fps,
+      frames,
+      cell,
+      coordinates,
+    };
+  });
+};
+
 export const generateAnimatedReport = (
   elements: AnimatedReportElement[],
 ): string => {
-  const copy: AnimatedReportElement[] = [...elements];
-  const sorted: AnimatedReportElement[] = copy.sort(
+  return joinUniqueSignatures(
+    elements,
     compareAnimatedReportElements,
+    generateVisualSignature,
   );
-  const unique: string[] = [];
-  let previousSignature: Nullable<string> = null;
-
-  sorted.forEach((el: AnimatedReportElement): void => {
-    const signature: string = generateVisualSignature(el);
-
-    if (signature !== previousSignature) {
-      unique.push(signature);
-      previousSignature = signature;
-    }
-  });
-
-  return unique.join("--");
 };
 
 export const combineAnimatedReports = (reports: string[]): string => {
-  const reportElements: AnimatedReportElement[] = [];
-  reports.forEach((report: string): void => {
-    const reportParsed: AnimatedReportElement[] = [];
-    report.split("--").forEach((signature: string): void => {
-      const parsed: Nullable<AnimatedReportElement> =
-        parseVisualSignature(signature);
-      if (parsed) {
-        reportParsed.push(parsed);
-      }
-    });
-    reportElements.push(...reportParsed);
-  });
-  return generateAnimatedReport(reportElements);
-};
-
-export const logAnimatedReport = (report: string): void => {
-  // eslint-disable-next-line no-console
-  console.log(report.split("--").join("\n"));
+  return generateAnimatedReport(parseReports(reports, parseVisualSignature));
 };

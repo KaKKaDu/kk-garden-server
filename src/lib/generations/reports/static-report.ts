@@ -5,8 +5,12 @@ import type {
 } from "@kk-garden/shared/types";
 import { isSpritesheetAssetKey } from "@kk-garden/shared/assets";
 import { parseReportInteger } from "@lib/generations/reports/report-number.ts";
+import {
+  joinUniqueSignatures,
+  parseReports,
+} from "@lib/generations/reports/report-signatures.ts";
 
-export type StaticReportElement = WithId<GridDrawerElement>;
+type StaticReportElement = WithId<GridDrawerElement>;
 
 const compareStaticReportElements = (
   a: StaticReportElement,
@@ -174,41 +178,13 @@ const parseVisualSignature = (
 export const generateStaticReport = (
   elements: StaticReportElement[],
 ): string => {
-  const copy: StaticReportElement[] = [...elements];
-  const sorted: StaticReportElement[] = copy.sort(compareStaticReportElements);
-  const unique: string[] = [];
-  let previousSignature: Nullable<string> = null;
-
-  sorted.forEach((el: StaticReportElement): void => {
-    const signature: string = generateVisualSignature(el);
-
-    if (signature !== previousSignature) {
-      unique.push(signature);
-      previousSignature = signature;
-    }
-  });
-
-  return unique.join("--");
+  return joinUniqueSignatures(
+    elements,
+    compareStaticReportElements,
+    generateVisualSignature,
+  );
 };
 
 export const combineStaticReports = (reports: string[]): string => {
-  const reportElements: StaticReportElement[] = [];
-  reports.forEach((report: string): void => {
-    const reportParsed: StaticReportElement[] = [];
-    report.split("--").forEach((signature: string): void => {
-      const parsed: Nullable<StaticReportElement> =
-        parseVisualSignature(signature);
-      if (parsed) {
-        reportParsed.push(parsed);
-      }
-    });
-    reportElements.push(...reportParsed);
-  });
-
-  return generateStaticReport(reportElements);
-};
-
-export const logStaticReport = (report: string): void => {
-  // eslint-disable-next-line no-console
-  console.log(report.split("--").join("\n"));
+  return generateStaticReport(parseReports(reports, parseVisualSignature));
 };
