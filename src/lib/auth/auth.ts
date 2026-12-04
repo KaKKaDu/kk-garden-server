@@ -15,12 +15,12 @@ import {
 } from "@kk-garden/shared/errors";
 import type { Nullable } from "@kk-garden/shared/types";
 import { Logger } from "@lib/logs/logger.ts";
-import { getAuthDb, type AuthDbBridge } from "@/lib/auth/auth-db.ts";
+import { getAuthDb, type AuthDbBridge } from "@lib/auth/auth-db.ts";
 import {
   parseClientOrigins,
   validateAuthBaseUrl,
-} from "@/lib/auth/auth-origins.ts";
-import { getAuthSecurityOptions } from "@/lib/auth/auth-security-config.ts";
+} from "@lib/auth/auth-origins.ts";
+import { getAuthSecurityOptions } from "@lib/auth/auth-security-config.ts";
 import { getAccountDeletionTombstoneService } from "@/services/account-deletion/index.ts";
 import { getGardenPaymentService } from "@/services/crud/garden-payment/index.ts";
 import { getEnvService } from "@/services/env/index.ts";
@@ -28,15 +28,15 @@ import {
   authEmailVariables,
   createAuthEmailDelivery,
   createAuthEmailSender,
-} from "@/lib/auth/auth-email.ts";
-
-export type AuthInstance = ReturnType<typeof betterAuth>;
+} from "@lib/auth/auth-email.ts";
 
 const sensitiveAuthPaths: Set<string> = new Set([
   "/passkey/delete-passkey",
   "/passkey/update-passkey",
   "/email-otp/request-email-change",
 ]);
+
+export type AuthInstance = ReturnType<typeof betterAuth>;
 
 type VerifiedAuthUser = {
   id: string;
@@ -87,7 +87,6 @@ const requireAccountDeletionLifecycle = createAuthMiddleware(
   },
 );
 
-// Passkey relying-party settings are tied to the configured client origins.
 export const createAuthInstance = async (): Promise<
   SuccessDataAny<AuthInstance>
 > => {

@@ -1,16 +1,13 @@
-import type { emailOTP } from "better-auth/plugins";
 import {
   createProfilePalette,
   DEFAULT_PROFILE_ACCENT_HEX,
 } from "@kk-garden/shared/constants";
-
-type SendVerificationOTP = Parameters<
-  typeof emailOTP
->[0]["sendVerificationOTP"];
+import type { AuthOtpPayload } from "@lib/auth/types.ts";
+import { escapeHtml } from "@/utils/escape-html.ts";
 
 export type AuthOtpEmailInput = {
   otp: string;
-  type: Parameters<SendVerificationOTP>[0]["type"];
+  type: AuthOtpPayload["type"];
   expiresInSeconds: number;
   accentHex?: string;
 };
@@ -20,22 +17,6 @@ export type AuthOtpEmailContent = {
   text: string;
   html: string;
 };
-
-const escapeHtml = (value: string): string =>
-  value.replace(/[&<>"']/g, (character) => {
-    switch (character) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case String.fromCharCode(34):
-        return "&quot;";
-      default:
-        return "&#39;";
-    }
-  });
 
 const formatExpiry = (expiresInSeconds: number): string => {
   if (expiresInSeconds % 60 !== 0) {

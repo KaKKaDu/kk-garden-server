@@ -1,5 +1,4 @@
 import { Resend } from "resend";
-import type { emailOTP } from "better-auth/plugins";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import {
   AppError,
@@ -9,23 +8,19 @@ import {
 import { getProfileService } from "@/services/crud/profile/index.ts";
 import type { Nullable } from "@kk-garden/shared/types";
 import { getEnvService } from "@/services/env/index.ts";
-import {
-  createAuthOtpAccentResolver,
-  type AuthOtpContext,
-  type AuthOtpPayload,
-} from "@/lib/auth/auth-email-accent.ts";
-import { renderAuthOtpEmail } from "@/lib/auth/auth-email-template.ts";
+import { createAuthOtpAccentResolver } from "@lib/auth/auth-email-accent.ts";
+import { renderAuthOtpEmail } from "@lib/auth/auth-email-template.ts";
+import type {
+  AuthOtpContext,
+  AuthOtpPayload,
+  SendVerificationOTP,
+} from "@lib/auth/types.ts";
 import { Logger } from "@lib/logs/logger.ts";
-
 import { Variables } from "@lib/variables/variables.ts";
 
 export const authEmailVariables = Variables.of({
   "otp-expires-in": 300,
 } as const);
-
-type SendVerificationOTP = Parameters<
-  typeof emailOTP
->[0]["sendVerificationOTP"];
 
 type AuthEmailMessage = {
   from: string;
@@ -87,7 +82,6 @@ export const createAuthEmailSenderWithTransport =
           }
         : { success: true };
     } catch {
-      // Transport exceptions may contain credentials or the email payload.
       result = {
         success: false,
         errors: [
@@ -155,7 +149,6 @@ export const createAuthEmailDelivery = (sender: AuthEmailSender) => {
     }
   };
 
-  // Better Auth swallows sender exceptions; surface failures after the endpoint.
   const after = createAuthMiddleware(async (ctx): Promise<void> => {
     if (failedRequests.delete(ctx.context)) {
       throw new APIError("BAD_GATEWAY", {

@@ -4,8 +4,8 @@ import { fromNodeHeaders } from "better-auth/node";
 import type { SuccessDataAny } from "@kk-garden/shared/errors";
 import type { ErrorResponse } from "@kk-garden/shared/types";
 import { HandleRouteError } from "@lib/route-error/route-error.ts";
-import { getAuthService } from "@/lib/auth/index.ts";
-import type { AuthInstance } from "@/lib/auth/auth.ts";
+import { getAuthService } from "@lib/auth/index.ts";
+import type { AuthInstance } from "@lib/auth/auth.ts";
 import { Logger } from "@lib/logs/logger.ts";
 
 const authEventNames: Record<string, string> = {

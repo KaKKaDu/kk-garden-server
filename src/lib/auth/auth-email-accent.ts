@@ -1,16 +1,10 @@
 import type { SuccessDataAny } from "@kk-garden/shared/errors";
 import { DEFAULT_PROFILE_ACCENT_HEX } from "@kk-garden/shared/constants";
 import type { Profile } from "@kk-garden/shared/types";
-import type { emailOTP } from "better-auth/plugins";
 import type { ProfileLookup } from "@/services/crud/profile/types.ts";
+import type { AuthOtpContext, AuthOtpPayload } from "@lib/auth/types.ts";
 import { Logger } from "@lib/logs/logger.ts";
 
-type SendVerificationOTP = Parameters<
-  typeof emailOTP
->[0]["sendVerificationOTP"];
-
-export type AuthOtpPayload = Parameters<SendVerificationOTP>[0];
-export type AuthOtpContext = NonNullable<Parameters<SendVerificationOTP>[1]>;
 export type AuthOtpAccentFallbackReason =
   | "account-lookup-failed"
   | "change-email-session-missing"
@@ -18,7 +12,6 @@ export type AuthOtpAccentFallbackReason =
 
 export type AuthOtpAccentResolution = {
   accentHex: string;
-  fallbackReason?: AuthOtpAccentFallbackReason;
 };
 
 export type AuthOtpAccentResolver = (
@@ -41,7 +34,6 @@ const logFallback = (
   );
   return {
     accentHex: DEFAULT_PROFILE_ACCENT_HEX,
-    fallbackReason: reason,
   };
 };
 

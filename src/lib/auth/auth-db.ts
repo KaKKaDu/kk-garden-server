@@ -9,7 +9,6 @@ export interface AuthDbBridge {
   client: MongoClient;
 }
 
-// Reuses the existing Mongoose connection so better-auth doesn't open a second pool.
 export const getAuthDb = async (): Promise<SuccessDataAny<AuthDbBridge>> => {
   return getMongoService().execute<AuthDbBridge>(
     async (connection: Mongoose): Promise<AuthDbBridge> => {

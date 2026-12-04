@@ -1,4 +1,4 @@
-import { ObjectId } from "mongodb";
+import type { ObjectId } from "mongodb";
 import type { ClientSession, Mongoose } from "mongoose";
 import { AppError, type SuccessDataAny } from "@kk-garden/shared/errors";
 import type { Nullable } from "@kk-garden/shared/types";
@@ -10,6 +10,7 @@ import {
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import { getConfiguredMongoDatabase } from "@/services/mongo/mongo.repository.ts";
 import { transactional } from "@/types/mongo.types.ts";
+import { toMongoUserId } from "@/utils/to-mongo-user-id.ts";
 
 type AccountDeletionTombstoneLookup = {
   deleted: boolean;
@@ -23,9 +24,6 @@ type BetterAuthUserFenceDocument = {
   _id: ObjectId | string;
   updatedAt?: Date;
 };
-
-const getMongoUserId = (userId: string): ObjectId | string =>
-  ObjectId.isValid(userId) ? new ObjectId(userId) : userId;
 
 export class AccountDeletionTombstoneRepository {
   constructor(private readonly mongoService: MongoService) {}
@@ -115,7 +113,7 @@ export class AccountDeletionTombstoneRepository {
 
           const userCollection =
             db.collection<BetterAuthUserFenceDocument>("user");
-          const mongoUserId = getMongoUserId(userId);
+          const mongoUserId = toMongoUserId(userId);
           const user = await userCollection.findOne(
             { _id: mongoUserId },
             { projection: { updatedAt: 1 }, session },

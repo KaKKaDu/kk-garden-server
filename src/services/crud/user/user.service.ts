@@ -7,14 +7,6 @@ import { transactional } from "@/types/mongo.types.ts";
 export class UserService {
   constructor(private readonly repository: UserRepository) {}
 
-  getAll = transactional(
-    async (
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<User[]>> => {
-      return this.repository.getAll(session);
-    },
-  );
-
   getById = transactional(
     async (
       id: string,

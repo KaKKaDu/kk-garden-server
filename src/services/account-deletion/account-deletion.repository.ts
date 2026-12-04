@@ -1,4 +1,4 @@
-import { ObjectId } from "mongodb";
+import type { ObjectId } from "mongodb";
 import type { ClientSession, Mongoose } from "mongoose";
 import { type SuccessDataAny } from "@kk-garden/shared/errors";
 import type {
@@ -16,9 +16,7 @@ import type {
   AccountDeletionUserDocument,
   AccountDeletionUserLookup,
 } from "@/services/account-deletion/types.ts";
-
-const mongoUserId = (userId: string): ObjectId | string =>
-  ObjectId.isValid(userId) ? new ObjectId(userId) : userId;
+import { toMongoUserId } from "@/utils/to-mongo-user-id.ts";
 
 export class AccountDeletionRepository {
   constructor(private readonly mongoService: MongoService) {}
@@ -31,7 +29,7 @@ export class AccountDeletionRepository {
         const db = getConfiguredMongoDatabase(connection);
         const user = await db
           .collection<AccountDeletionUserDocument>("user")
-          .findOne({ _id: mongoUserId(userId) });
+          .findOne({ _id: toMongoUserId(userId) });
         const [profile, uploads]: [
           Nullable<Profile>,
           ProfileAvatarUploadSession[],
@@ -58,7 +56,7 @@ export class AccountDeletionRepository {
       async (connection: Mongoose): Promise<AccountDeletionUserLookup> => {
         const user = await getConfiguredMongoDatabase(connection)
           .collection<AccountDeletionUserDocument>("user")
-          .findOne({ _id: mongoUserId(userId) }, { session });
+          .findOne({ _id: toMongoUserId(userId) }, { session });
         return { user };
       },
       "AccountDeletionRepository.getUserForDeletion",
@@ -159,7 +157,7 @@ export class AccountDeletionRepository {
         connection: Mongoose,
       ): Promise<AccountDeletionUserDeleteResult> => {
         const db = getConfiguredMongoDatabase(connection);
-        const rawUserId = mongoUserId(userId);
+        const rawUserId = toMongoUserId(userId);
         await db
           .collection("session")
           .deleteMany({ userId: rawUserId }, { session });

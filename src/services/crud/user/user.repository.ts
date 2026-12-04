@@ -1,16 +1,16 @@
 import type { SuccessDataAny } from "@kk-garden/shared/errors";
 import type { Nullable, User } from "@kk-garden/shared/types";
 import type { ClientSession, Mongoose } from "mongoose";
-import { ObjectId, type Collection } from "mongodb";
+import type { Collection, ObjectId } from "mongodb";
 import { parseUser } from "@/schemas/models/index.ts";
 import {
   deriveUserStatus,
   type UserStatusSignals,
-} from "@/lib/auth/derive-user-status.ts";
+} from "@lib/auth/derive-user-status.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import { getConfiguredMongoDatabase } from "@/services/mongo/mongo.repository.ts";
 import { transactional } from "@/types/mongo.types.ts";
-
+import { toMongoUserId } from "@/utils/to-mongo-user-id.ts";
 import { Variables } from "@lib/variables/variables.ts";
 
 const userVariables = Variables.of({
@@ -30,48 +30,6 @@ type BetterAuthUserDocument = {
 export class UserRepository {
   constructor(private readonly mongoService: MongoService) {}
 
-  private getCollection(db: Mongoose): Collection<BetterAuthUserDocument> {
-    return getConfiguredMongoDatabase(db).collection<BetterAuthUserDocument>(
-      userVariables.get("collection-name"),
-    );
-  }
-
-  private toDto(document: BetterAuthUserDocument): User {
-    const id: string = String(document._id);
-    const statusSignals: UserStatusSignals = {
-      deletedAt: document.deletedAt ?? null,
-      banned: document.banned ?? false,
-      deactivated: document.deactivated ?? false,
-    };
-    return parseUser({
-      _id: id,
-      authId: id,
-      email: document.email,
-      role: document.role,
-      status: deriveUserStatus(statusSignals),
-    });
-  }
-
-  getAll = transactional(
-    async (
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<User[]>> => {
-      return this.mongoService.execute<User[]>(
-        async (db: Mongoose): Promise<User[]> => {
-          const documents: BetterAuthUserDocument[] = await this.getCollection(
-            db,
-          )
-            .find({}, { session: session ?? undefined })
-            .toArray();
-          return documents.map((document: BetterAuthUserDocument) =>
-            this.toDto(document),
-          );
-        },
-        "UserRepository.getAll",
-      );
-    },
-  );
-
   getById = transactional(
     async (
       id: string,
@@ -81,7 +39,7 @@ export class UserRepository {
         async (db: Mongoose): Promise<User> => {
           const document: BetterAuthUserDocument | null =
             await this.getCollection(db).findOne(
-              { _id: ObjectId.isValid(id) ? new ObjectId(id) : id },
+              { _id: toMongoUserId(id) },
               { session: session ?? undefined },
             );
 
@@ -116,4 +74,26 @@ export class UserRepository {
       );
     },
   );
+
+  private getCollection(db: Mongoose): Collection<BetterAuthUserDocument> {
+    return getConfiguredMongoDatabase(db).collection<BetterAuthUserDocument>(
+      userVariables.get("collection-name"),
+    );
+  }
+
+  private toDto(document: BetterAuthUserDocument): User {
+    const id: string = String(document._id);
+    const statusSignals: UserStatusSignals = {
+      deletedAt: document.deletedAt ?? null,
+      banned: document.banned ?? false,
+      deactivated: document.deactivated ?? false,
+    };
+    return parseUser({
+      _id: id,
+      authId: id,
+      email: document.email,
+      role: document.role,
+      status: deriveUserStatus(statusSignals),
+    });
+  }
 }
