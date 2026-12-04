@@ -151,7 +151,6 @@ export class AvatarCleanupRepository {
                 }
               : { _id: data.target.uploadId, ownerId: data.ownerId },
           );
-        // Read upload state before the profile so a concurrent promotion cannot escape both checks.
         const isProfileAvatarTarget: boolean = data.target.kind !== "staging";
         const referenced: boolean = isProfileAvatarTarget
           ? (await profiles.findOne(

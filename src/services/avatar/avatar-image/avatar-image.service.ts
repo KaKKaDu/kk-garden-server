@@ -7,10 +7,8 @@ import {
 import type { Nullable } from "@kk-garden/shared/types";
 import { Logger } from "@lib/logs/logger.ts";
 import { Variables } from "@lib/variables/variables.ts";
-import type {
-  AvatarImageContentType,
-  NormalizedAvatarImage,
-} from "@/services/avatar/avatar-image/types.ts";
+import type { NormalizedAvatarImage } from "@/services/avatar/avatar-image/types.ts";
+import type { AvatarContentType } from "@/services/avatar/types.ts";
 
 const avatarImageVariables = Variables.of({
   "max-input-bytes": 5_000_000,
@@ -32,89 +30,9 @@ sharp.concurrency(avatarImageVariables.get("native-threads-per-image"));
 let activeImages: number = 0;
 
 export class AvatarImageService {
-  private invalidImage(message: string): AppError {
-    return new AppError({ status: 400, message });
-  }
-
-  private detectContentType(bytes: Buffer): AvatarImageContentType {
-    const hasJpegLength: boolean = bytes.length >= 3;
-    const hasJpegStart: boolean = bytes[0] === 0xff && bytes[1] === 0xd8;
-    const hasJpegEnd: boolean = bytes[2] === 0xff;
-    const isJpeg: boolean = hasJpegLength && hasJpegStart && hasJpegEnd;
-    if (isJpeg) {
-      return "image/jpeg";
-    }
-    const hasPngLength: boolean = bytes.length >= 8;
-    const hasPngSignature: boolean = bytes
-      .subarray(0, 8)
-      .equals(Buffer.from("89504e470d0a1a0a", "hex"));
-    const isPng: boolean = hasPngLength && hasPngSignature;
-    if (isPng) {
-      return "image/png";
-    }
-    const hasWebpLength: boolean = bytes.length >= 12;
-    const hasRiffMarker: boolean = bytes.toString("ascii", 0, 4) === "RIFF";
-    const hasWebpMarker: boolean = bytes.toString("ascii", 8, 12) === "WEBP";
-    const isWebp: boolean = hasWebpLength && hasRiffMarker && hasWebpMarker;
-    if (isWebp) {
-      return "image/webp";
-    }
-    throw this.invalidImage(
-      "Only static JPEG, PNG, and WebP images are accepted",
-    );
-  }
-
-  private rejectPngAnimation(bytes: Buffer): void {
-    let offset: number = 8;
-    while (offset + 12 <= bytes.length) {
-      const size: number = bytes.readUInt32BE(offset);
-      const type: string = bytes.toString("ascii", offset + 4, offset + 8);
-      if (offset + 12 + size > bytes.length) {
-        throw this.invalidImage("Malformed PNG image");
-      }
-      if (["acTL", "fcTL", "fdAT"].includes(type)) {
-        throw this.invalidImage("Animated PNG images are not accepted");
-      }
-      offset += 12 + size;
-      const isEndChunk: boolean = type === "IEND";
-      const isEmptyEndChunk: boolean = size === 0;
-      if (isEndChunk && isEmptyEndChunk) {
-        return;
-      }
-    }
-    throw this.invalidImage("Malformed PNG image");
-  }
-
-  private rejectWebpAnimation(bytes: Buffer): void {
-    if (bytes.readUInt32LE(4) + 8 !== bytes.length) {
-      throw this.invalidImage("Malformed WebP image");
-    }
-    let offset: number = 12;
-    while (offset + 8 <= bytes.length) {
-      const type: string = bytes.toString("ascii", offset, offset + 4);
-      const size: number = bytes.readUInt32LE(offset + 4);
-      const end: number = offset + 8 + size + (size % 2);
-      if (end > bytes.length) {
-        throw this.invalidImage("Malformed WebP image");
-      }
-      const isAnimationChunk: boolean = type === "ANIM" || type === "ANMF";
-      const isExtendedWebpHeader: boolean = type === "VP8X" && size > 0;
-      const hasAnimationFlag: boolean =
-        isExtendedWebpHeader && (bytes[offset + 8] & 0x02) !== 0;
-      const isAnimated: boolean = isAnimationChunk || hasAnimationFlag;
-      if (isAnimated) {
-        throw this.invalidImage("Animated WebP images are not accepted");
-      }
-      offset = end;
-    }
-    if (offset !== bytes.length) {
-      throw this.invalidImage("Malformed WebP image");
-    }
-  }
-
   async normalize(
     input: Buffer,
-    declaredContentType: AvatarImageContentType,
+    declaredContentType: AvatarContentType,
   ): Promise<SuccessDataAny<NormalizedAvatarImage>> {
     let acquired: boolean = false;
     let pipeline: Nullable<Sharp> = null;
@@ -138,7 +56,7 @@ export class AvatarImageService {
       activeImages++;
       acquired = true;
       const bytes: Buffer = Buffer.from(input);
-      const contentType: AvatarImageContentType = this.detectContentType(bytes);
+      const contentType: AvatarContentType = this.detectContentType(bytes);
       if (contentType !== declaredContentType) {
         throw this.invalidImage(
           "Avatar content does not match its declared media type",
@@ -239,5 +157,85 @@ export class AvatarImageService {
     }
     Logger.report("AvatarImageService.normalize", result);
     return result;
+  }
+
+  private invalidImage(message: string): AppError {
+    return new AppError({ status: 400, message });
+  }
+
+  private detectContentType(bytes: Buffer): AvatarContentType {
+    const hasJpegLength: boolean = bytes.length >= 3;
+    const hasJpegStart: boolean = bytes[0] === 0xff && bytes[1] === 0xd8;
+    const hasJpegEnd: boolean = bytes[2] === 0xff;
+    const isJpeg: boolean = hasJpegLength && hasJpegStart && hasJpegEnd;
+    if (isJpeg) {
+      return "image/jpeg";
+    }
+    const hasPngLength: boolean = bytes.length >= 8;
+    const hasPngSignature: boolean = bytes
+      .subarray(0, 8)
+      .equals(Buffer.from("89504e470d0a1a0a", "hex"));
+    const isPng: boolean = hasPngLength && hasPngSignature;
+    if (isPng) {
+      return "image/png";
+    }
+    const hasWebpLength: boolean = bytes.length >= 12;
+    const hasRiffMarker: boolean = bytes.toString("ascii", 0, 4) === "RIFF";
+    const hasWebpMarker: boolean = bytes.toString("ascii", 8, 12) === "WEBP";
+    const isWebp: boolean = hasWebpLength && hasRiffMarker && hasWebpMarker;
+    if (isWebp) {
+      return "image/webp";
+    }
+    throw this.invalidImage(
+      "Only static JPEG, PNG, and WebP images are accepted",
+    );
+  }
+
+  private rejectPngAnimation(bytes: Buffer): void {
+    let offset: number = 8;
+    while (offset + 12 <= bytes.length) {
+      const size: number = bytes.readUInt32BE(offset);
+      const type: string = bytes.toString("ascii", offset + 4, offset + 8);
+      if (offset + 12 + size > bytes.length) {
+        throw this.invalidImage("Malformed PNG image");
+      }
+      if (["acTL", "fcTL", "fdAT"].includes(type)) {
+        throw this.invalidImage("Animated PNG images are not accepted");
+      }
+      offset += 12 + size;
+      const isEndChunk: boolean = type === "IEND";
+      const isEmptyEndChunk: boolean = size === 0;
+      if (isEndChunk && isEmptyEndChunk) {
+        return;
+      }
+    }
+    throw this.invalidImage("Malformed PNG image");
+  }
+
+  private rejectWebpAnimation(bytes: Buffer): void {
+    if (bytes.readUInt32LE(4) + 8 !== bytes.length) {
+      throw this.invalidImage("Malformed WebP image");
+    }
+    let offset: number = 12;
+    while (offset + 8 <= bytes.length) {
+      const type: string = bytes.toString("ascii", offset, offset + 4);
+      const size: number = bytes.readUInt32LE(offset + 4);
+      const end: number = offset + 8 + size + (size % 2);
+      if (end > bytes.length) {
+        throw this.invalidImage("Malformed WebP image");
+      }
+      const isAnimationChunk: boolean = type === "ANIM" || type === "ANMF";
+      const isExtendedWebpHeader: boolean = type === "VP8X" && size > 0;
+      const hasAnimationFlag: boolean =
+        isExtendedWebpHeader && (bytes[offset + 8] & 0x02) !== 0;
+      const isAnimated: boolean = isAnimationChunk || hasAnimationFlag;
+      if (isAnimated) {
+        throw this.invalidImage("Animated WebP images are not accepted");
+      }
+      offset = end;
+    }
+    if (offset !== bytes.length) {
+      throw this.invalidImage("Malformed WebP image");
+    }
   }
 }

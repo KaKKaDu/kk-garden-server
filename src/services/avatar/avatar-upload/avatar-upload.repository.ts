@@ -1,6 +1,6 @@
 import { MongoServerError, type Filter } from "mongodb";
 import type { ClientSession, Mongoose } from "mongoose";
-import { RateLimiterMongo, RateLimiterRes } from "rate-limiter-flexible";
+import { RateLimiterMongo } from "rate-limiter-flexible";
 import { AppError, type SuccessDataAny } from "@kk-garden/shared/errors";
 import {
   ProfileAvatarUploadResultSchema,
@@ -21,6 +21,7 @@ import type {
 } from "@/services/avatar/avatar-upload/types.ts";
 import { avatarUploadPolicy } from "@/services/avatar/avatar-upload/policy.ts";
 import { transactional } from "@/types/mongo.types.ts";
+import { consumeRateLimit } from "@/utils/consume-rate-limit.ts";
 import { Variables } from "@lib/variables/variables.ts";
 
 const uploadVariables = Variables.of({
@@ -69,24 +70,11 @@ export class AvatarUploadRepository {
     ownerId: string,
   ): Promise<SuccessDataAny<{ consumed: true }>> {
     return this.mongoService.execute(async (): Promise<{ consumed: true }> => {
-      if (!this.limiter) {
-        throw new AppError({
-          status: 503,
-          message: "Avatar uploads are not ready",
-        });
-      }
-      try {
-        await this.limiter.consume(ownerId);
-      } catch (error: unknown) {
-        throw new AppError({
-          status: error instanceof RateLimiterRes ? 429 : 503,
-          message:
-            error instanceof RateLimiterRes
-              ? "Avatar upload limit reached; try again later"
-              : "Avatar upload rate limiter is unavailable",
-        });
-      }
-      return { consumed: true };
+      return consumeRateLimit(this.limiter, ownerId, {
+        notReady: "Avatar uploads are not ready",
+        limitReached: "Avatar upload limit reached; try again later",
+        unavailable: "Avatar upload rate limiter is unavailable",
+      });
     }, "AvatarUploadRepository.consumeIssueLimit");
   }
 
@@ -224,49 +212,6 @@ export class AvatarUploadRepository {
       claim,
       candidateObjectKey,
       now,
-    );
-  }
-
-  private claim(
-    filter: Filter<ProfileAvatarUploadSession>,
-    uploadId: string,
-    ownerId: string,
-    claim: AvatarUploadClaim["claim"],
-    candidateObjectKey: string,
-    now: Date,
-  ): Promise<SuccessDataAny<AvatarUploadClaimLookup>> {
-    return this.mongoService.execute(
-      async (connection: Mongoose): Promise<AvatarUploadClaimLookup> => {
-        const uploads = getConfiguredMongoDatabase(
-          connection,
-        ).collection<ProfileAvatarUploadSession>(
-          uploadVariables.get("collection-name"),
-        );
-        const updated = await uploads.updateOne(filter, {
-          $set: {
-            state: "processing",
-            claim,
-            candidateObjectKey,
-            updatedAt: now,
-          },
-          $inc: { attempts: 1 },
-          $unset: { retryAt: "", lastFailure: "" },
-        });
-        const upload: Nullable<ProfileAvatarUploadSession> =
-          updated.modifiedCount === 1
-            ? await uploads.findOne({
-                _id: uploadId,
-                ownerId,
-                state: "processing",
-                "claim.token": claim.token,
-              })
-            : null;
-        const parsed: Nullable<ProfileAvatarUploadSession> = upload
-          ? ProfileAvatarUploadSessionSchema.parse(upload)
-          : null;
-        return { upload: parsed?.state === "processing" ? parsed : null };
-      },
-      "AvatarUploadRepository.claim",
     );
   }
 
@@ -444,4 +389,47 @@ export class AvatarUploadRepository {
         "AvatarUploadRepository.complete",
       ),
   );
+
+  private claim(
+    filter: Filter<ProfileAvatarUploadSession>,
+    uploadId: string,
+    ownerId: string,
+    claim: AvatarUploadClaim["claim"],
+    candidateObjectKey: string,
+    now: Date,
+  ): Promise<SuccessDataAny<AvatarUploadClaimLookup>> {
+    return this.mongoService.execute(
+      async (connection: Mongoose): Promise<AvatarUploadClaimLookup> => {
+        const uploads = getConfiguredMongoDatabase(
+          connection,
+        ).collection<ProfileAvatarUploadSession>(
+          uploadVariables.get("collection-name"),
+        );
+        const updated = await uploads.updateOne(filter, {
+          $set: {
+            state: "processing",
+            claim,
+            candidateObjectKey,
+            updatedAt: now,
+          },
+          $inc: { attempts: 1 },
+          $unset: { retryAt: "", lastFailure: "" },
+        });
+        const upload: Nullable<ProfileAvatarUploadSession> =
+          updated.modifiedCount === 1
+            ? await uploads.findOne({
+                _id: uploadId,
+                ownerId,
+                state: "processing",
+                "claim.token": claim.token,
+              })
+            : null;
+        const parsed: Nullable<ProfileAvatarUploadSession> = upload
+          ? ProfileAvatarUploadSessionSchema.parse(upload)
+          : null;
+        return { upload: parsed?.state === "processing" ? parsed : null };
+      },
+      "AvatarUploadRepository.claim",
+    );
+  }
 }

@@ -24,6 +24,3 @@ const serviceSingleton: AvatarUploadService = new AvatarUploadService(
 
 export const getAvatarUploadService = (): AvatarUploadService =>
   serviceSingleton;
-
-export const getAvatarUploadRepository = (): AvatarUploadRepository =>
-  repositorySingleton;

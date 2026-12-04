@@ -1,12 +1,11 @@
 import type { SuccessDataAny } from "@kk-garden/shared/errors";
 import type { AvatarStorageRepository } from "@/services/avatar/avatar-storage/avatar-storage.repository.ts";
 import type {
-  AvatarContentType,
-  AvatarStorageMetadata,
   AvatarStorageObject,
   AvatarStorageSignedUrl,
   AvatarStorageUpload,
 } from "@/services/avatar/avatar-storage/types.ts";
+import type { AvatarContentType } from "@/services/avatar/types.ts";
 
 export class AvatarStorageService {
   constructor(private readonly repository: AvatarStorageRepository) {}
@@ -21,12 +20,6 @@ export class AvatarStorageService {
 
   signRead(objectKey: string): Promise<SuccessDataAny<AvatarStorageSignedUrl>> {
     return this.repository.signRead(objectKey);
-  }
-
-  inspectStaging(
-    objectKey: string,
-  ): Promise<SuccessDataAny<AvatarStorageMetadata>> {
-    return this.repository.inspectStaging(objectKey);
   }
 
   readStaging(

@@ -1,5 +1,5 @@
-import { RateLimiterMongo, RateLimiterRes } from "rate-limiter-flexible";
-import { AppError, type SuccessDataAny } from "@kk-garden/shared/errors";
+import { RateLimiterMongo } from "rate-limiter-flexible";
+import type { SuccessDataAny } from "@kk-garden/shared/errors";
 import { ProfileLookupCodeSchema } from "@kk-garden/shared/schemas";
 import type { Nullable, Profile } from "@kk-garden/shared/types";
 import type { ClientSession, Mongoose } from "mongoose";
@@ -7,6 +7,7 @@ import { parseProfile } from "@/schemas/models/index.ts";
 import type { ProfileLookup } from "@/services/crud/profile/types.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import { getConfiguredMongoDatabase } from "@/services/mongo/mongo.repository.ts";
+import { consumeRateLimit } from "@/utils/consume-rate-limit.ts";
 import { Variables } from "@lib/variables/variables.ts";
 
 const lookupVariables = Variables.of({
@@ -56,24 +57,11 @@ export class ProfileLookupRepository {
     requesterId: string,
   ): Promise<SuccessDataAny<{ consumed: true }>> {
     return this.mongoService.execute(async (): Promise<{ consumed: true }> => {
-      if (!this.limiter) {
-        throw new AppError({
-          status: 503,
-          message: "Profile lookup is not ready",
-        });
-      }
-      try {
-        await this.limiter.consume(requesterId);
-      } catch (error: unknown) {
-        throw new AppError({
-          status: error instanceof RateLimiterRes ? 429 : 503,
-          message:
-            error instanceof RateLimiterRes
-              ? "Profile lookup limit reached; try again later"
-              : "Profile lookup rate limiter is unavailable",
-        });
-      }
-      return { consumed: true };
+      return consumeRateLimit(this.limiter, requesterId, {
+        notReady: "Profile lookup is not ready",
+        limitReached: "Profile lookup limit reached; try again later",
+        unavailable: "Profile lookup rate limiter is unavailable",
+      });
     }, "ProfileLookupRepository.consumeLimit");
   }
 

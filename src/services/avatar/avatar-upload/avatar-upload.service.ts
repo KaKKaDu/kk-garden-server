@@ -13,12 +13,13 @@ import {
   type ProfileAvatarUploadResponse,
 } from "@kk-garden/shared/schemas";
 import type {
+  AvatarCleanupTarget,
   Nullable,
   Profile,
   ProfileAvatarUploadSession,
   User,
 } from "@kk-garden/shared/types";
-import type { ClientSession, Mongoose } from "mongoose";
+import type { Mongoose } from "mongoose";
 import type { AvatarCleanupService } from "@/services/avatar/avatar-cleanup/avatar-cleanup.service.ts";
 import type { AvatarImageService } from "@/services/avatar/avatar-image/avatar-image.service.ts";
 import type { AvatarStorageService } from "@/services/avatar/avatar-storage/avatar-storage.service.ts";
@@ -37,6 +38,8 @@ import type { ProfileService } from "@/services/crud/profile/profile.service.ts"
 import type { UserService } from "@/services/crud/user/user.service.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import type { AccountDeletionTombstoneService } from "@/services/account-deletion/tombstone/account-deletion-tombstone.service.ts";
+import { requireData, toResultError } from "@/utils/require-data.ts";
+import { runInTransaction } from "@/utils/run-in-transaction.ts";
 import { Logger } from "@lib/logs/logger.ts";
 import { Variables } from "@lib/variables/variables.ts";
 
@@ -77,7 +80,7 @@ export class AvatarUploadService {
     try {
       const metadata: ProfileAvatarUploadRequest =
         ProfileAvatarUploadRequestSchema.parse(input);
-      const user: User = this.requireData(
+      const user: User = requireData(
         await this.users.getById.direct(ownerId),
         "Avatar owner lookup failed",
       );
@@ -102,52 +105,38 @@ export class AvatarUploadService {
         attempts: 0,
         retryAt: now,
       };
-      this.requireData(
+      requireData(
         await this.repository.consumeIssueLimit(ownerId),
         "Avatar upload limit could not be checked",
       );
       const creationResult =
         await this.mongoService.execute<ProfileAvatarUploadSession>(
           async (db: Mongoose): Promise<ProfileAvatarUploadSession> => {
-            const session: ClientSession = await db.startSession();
-            try {
-              const transactionResult =
-                await session.withTransaction<ProfileAvatarUploadSession>(
-                  async (): Promise<ProfileAvatarUploadSession> => {
-                    await this.tombstones.assertMutationAllowed(
-                      ownerId,
-                      session,
-                    );
-                    const currentUser: User = this.requireData(
-                      await this.users.getById(ownerId, session),
-                      "Avatar owner lookup failed",
-                    );
-                    if (currentUser.status !== "active") {
-                      throw new AppError({
-                        status: 403,
-                        message: "Only active accounts can upload avatars",
-                      });
-                    }
-                    return this.requireData(
-                      await this.repository.create(upload, session),
-                      "Avatar upload could not be saved",
-                    );
-                  },
+            return runInTransaction(
+              db,
+              "Avatar upload transaction did not complete",
+              async (session): Promise<ProfileAvatarUploadSession> => {
+                await this.tombstones.assertMutationAllowed(ownerId, session);
+                const currentUser: User = requireData(
+                  await this.users.getById(ownerId, session),
+                  "Avatar owner lookup failed",
                 );
-              if (!transactionResult) {
-                throw new AppError({
-                  status: 503,
-                  message: "Avatar upload transaction did not complete",
-                });
-              }
-              return transactionResult;
-            } finally {
-              await session.endSession();
-            }
+                if (currentUser.status !== "active") {
+                  throw new AppError({
+                    status: 403,
+                    message: "Only active accounts can upload avatars",
+                  });
+                }
+                return requireData(
+                  await this.repository.create(upload, session),
+                  "Avatar upload could not be saved",
+                );
+              },
+            );
           },
           "AvatarUploadService.issue",
         );
-      this.requireData(creationResult, "Avatar upload could not be saved");
+      requireData(creationResult, "Avatar upload could not be saved");
       await this.enqueueCleanup(ownerId, {
         kind: "staging",
         uploadId: upload._id,
@@ -159,7 +148,7 @@ export class AvatarUploadService {
           message: "Avatar upload expired before issuance; try again",
         });
       }
-      const signed = this.requireData(
+      const signed = requireData(
         await this.storage.issueUpload(
           metadata.contentType,
           upload.stagingObjectKey,
@@ -190,7 +179,7 @@ export class AvatarUploadService {
     try {
       const request: ProfileAvatarFinalizeRequest =
         ProfileAvatarFinalizeRequestSchema.parse(input);
-      const user: User = this.requireData(
+      const user: User = requireData(
         await this.users.getById.direct(ownerId),
         "Avatar owner lookup failed",
       );
@@ -200,7 +189,7 @@ export class AvatarUploadService {
           message: "Only active accounts can finalize avatars",
         });
       }
-      const upload: Nullable<ProfileAvatarUploadSession> = this.requireData(
+      const upload: Nullable<ProfileAvatarUploadSession> = requireData(
         await this.repository.getById.direct(request.uploadId, ownerId),
         "Avatar upload lookup failed",
       ).upload;
@@ -222,7 +211,7 @@ export class AvatarUploadService {
             message: "Avatar upload session is no longer usable",
           });
         }
-        const profile: Nullable<Profile> = this.requireData(
+        const profile: Nullable<Profile> = requireData(
           await this.profiles.getById.direct(ownerId),
           "Avatar profile lookup failed",
         ).profile;
@@ -268,7 +257,7 @@ export class AvatarUploadService {
           now,
         ),
       );
-      const current: Nullable<ProfileAvatarUploadSession> = this.requireData(
+      const current: Nullable<ProfileAvatarUploadSession> = requireData(
         await this.repository.getById.direct(upload._id, ownerId),
         "Avatar upload state could not be checked",
       ).upload;
@@ -320,7 +309,7 @@ export class AvatarUploadService {
       });
     }
     const claim: AvatarUploadClaim["claim"] = this.newClaim(now);
-    const claimed = this.requireData(
+    const claimed = requireData(
       await this.repository.claimPending(
         upload._id,
         ownerId,
@@ -355,18 +344,18 @@ export class AvatarUploadService {
           new Date(upload.claim.leaseExpiresAt).getTime() - Date.now(),
         ),
       );
-      const bytes: Buffer = this.requireData(
+      const bytes: Buffer = requireData(
         await this.storage.readStaging(upload.stagingObjectKey, deadline),
         "Avatar staging object could not be read",
       );
       if (bytes.length !== upload.byteSize) {
         throw new AvatarMetadataMismatchError();
       }
-      const normalized = this.requireData(
+      const normalized = requireData(
         await this.images.normalize(bytes, upload.contentType),
         "Avatar image could not be normalized",
       );
-      const latest = this.requireData(
+      const latest = requireData(
         await this.repository.getById.direct(upload._id, upload.ownerId),
         "Avatar upload claim could not be revalidated",
       ).upload;
@@ -386,7 +375,7 @@ export class AvatarUploadService {
           message: "Avatar finalization claim expired; retry the upload",
         });
       }
-      const stored = this.requireData(
+      const stored = requireData(
         await this.storage.putFinal(
           normalized.bytes,
           upload.candidateObjectKey,
@@ -400,7 +389,7 @@ export class AvatarUploadService {
           message: "Avatar storage returned an unexpected object reference",
         });
       }
-      const profile: Nullable<Profile> = this.requireData(
+      const profile: Nullable<Profile> = requireData(
         await this.profiles.getById.direct(upload.ownerId),
         "Avatar profile lookup failed",
       ).profile;
@@ -430,13 +419,12 @@ export class AvatarUploadService {
       const committed: SuccessDataAny<ProfileAvatarFinalizeCommit> =
         await this.profiles.finalizeAvatar(commitInput);
       if (!committed.success || !committed.data) {
-        const latestUpload: Nullable<ProfileAvatarUploadSession> =
-          this.requireData(
-            await this.repository.getById.direct(upload._id, upload.ownerId),
-            "Avatar upload state could not be checked",
-          ).upload;
+        const latestUpload: Nullable<ProfileAvatarUploadSession> = requireData(
+          await this.repository.getById.direct(upload._id, upload.ownerId),
+          "Avatar upload state could not be checked",
+        ).upload;
         if (latestUpload?.state !== "completed") {
-          throw this.resultError(
+          throw toResultError(
             committed,
             "Avatar profile update could not be committed",
           );
@@ -472,7 +460,7 @@ export class AvatarUploadService {
               retryAt: this.nextRetryAt(upload, now),
               failure: { code: failureCode, occurredAt: now },
             };
-      const transition = this.requireData(
+      const transition = requireData(
         await this.repository.transition(
           upload._id,
           upload.ownerId,
@@ -487,7 +475,7 @@ export class AvatarUploadService {
       if (transition.updated) {
         throw error;
       }
-      const latest: Nullable<ProfileAvatarUploadSession> = this.requireData(
+      const latest: Nullable<ProfileAvatarUploadSession> = requireData(
         await this.repository.getById.direct(upload._id, upload.ownerId),
         "Avatar upload state could not be checked",
       ).upload;
@@ -503,7 +491,7 @@ export class AvatarUploadService {
     ownerId: string,
     objectKey: string,
   ): Promise<ProfileAvatarFinalizeResponse> {
-    const user: User = this.requireData(
+    const user: User = requireData(
       await this.users.getById.direct(ownerId),
       "Avatar owner lookup failed",
     );
@@ -513,7 +501,7 @@ export class AvatarUploadService {
         message: "Only active accounts can access avatars",
       });
     }
-    const profile: Nullable<Profile> = this.requireData(
+    const profile: Nullable<Profile> = requireData(
       await this.profiles.getById.direct(ownerId),
       "Avatar profile lookup failed",
     ).profile;
@@ -523,7 +511,7 @@ export class AvatarUploadService {
         message: "This upload is complete but is no longer the current avatar",
       });
     }
-    const signed = this.requireData(
+    const signed = requireData(
       await this.storage.signRead(objectKey),
       "Avatar delivery could not be signed",
     );
@@ -532,18 +520,9 @@ export class AvatarUploadService {
 
   private async enqueueCleanup(
     ownerId: string,
-    target:
-      | {
-          kind: "staging" | "candidate";
-          uploadId: string;
-          objectKey: string;
-        }
-      | {
-          kind: "displaced-avatar";
-          objectKey: string;
-        },
+    target: AvatarCleanupTarget,
   ): Promise<void> {
-    const result = this.requireData(
+    const result = requireData(
       await this.cleanup.enqueue({ ownerId, target }),
       "Avatar cleanup could not be scheduled",
     );
@@ -580,20 +559,10 @@ export class AvatarUploadService {
     );
   }
 
-  private requireData<T extends object>(
-    result: SuccessDataAny<T>,
-    fallback: string,
-  ): T {
-    if (!result.success || !result.data) {
-      throw this.resultError(result, fallback);
-    }
-    return result.data;
-  }
-
   private requireTransition(
     result: SuccessDataAny<{ updated: boolean }>,
   ): void {
-    const transition = this.requireData(
+    const transition = requireData(
       result,
       "Avatar session state could not be changed",
     );
@@ -603,16 +572,5 @@ export class AvatarUploadService {
         message: "Avatar session state changed; retry the request",
       });
     }
-  }
-
-  private resultError<T extends object>(
-    result: SuccessDataAny<T>,
-    fallback: string,
-  ): AppError {
-    const error = result.success ? undefined : result.errors[0];
-    return new AppError({
-      status: error?.status ?? 503,
-      message: error?.message ?? fallback,
-    });
   }
 }

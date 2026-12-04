@@ -20,14 +20,12 @@ import type { EnvService } from "@/services/env/env.service.ts";
 import { avatarStorageEnvSchema } from "@/../env-vars/env.schema.ts";
 import { Logger } from "@lib/logs/logger.ts";
 import type {
-  AvatarContentType,
   AvatarStorageConfig,
-  AvatarStorageMetadata,
   AvatarStorageObject,
   AvatarStorageSignedUrl,
   AvatarStorageUpload,
 } from "@/services/avatar/avatar-storage/types.ts";
-
+import type { AvatarContentType } from "@/services/avatar/types.ts";
 import { Variables } from "@lib/variables/variables.ts";
 
 const avatarStorageVariables = Variables.of({
@@ -49,112 +47,6 @@ export class AvatarStorageRepository {
   private config?: AvatarStorageConfig;
 
   constructor(private readonly envService: EnvService) {}
-
-  private getConnection(): { client: S3Client; config: AvatarStorageConfig } {
-    if (!this.client || !this.config) {
-      const result = avatarStorageEnvSchema.safeParse({
-        R2_ACCOUNT_ID: this.envService.getRawEnvValue("R2_ACCOUNT_ID"),
-        R2_ENDPOINT: this.envService.getRawEnvValue("R2_ENDPOINT"),
-        R2_BUCKET_NAME: this.envService.getRawEnvValue("R2_BUCKET_NAME"),
-        R2_ACCESS_KEY_ID: this.envService.getRawEnvValue("R2_ACCESS_KEY_ID"),
-        R2_SECRET_ACCESS_KEY: this.envService.getRawEnvValue(
-          "R2_SECRET_ACCESS_KEY",
-        ),
-      });
-      if (!result.success) {
-        throw new AppError({
-          status: 500,
-          message: "Avatar storage configuration is missing or invalid",
-        });
-      }
-      this.config = result.data;
-      this.client = new S3Client({
-        endpoint: this.config.R2_ENDPOINT,
-        region: "auto",
-        credentials: {
-          accessKeyId: this.config.R2_ACCESS_KEY_ID,
-          secretAccessKey: this.config.R2_SECRET_ACCESS_KEY,
-        },
-        maxAttempts: avatarStorageVariables.get("max-attempts"),
-        requestHandler: {
-          connectionTimeout: avatarStorageVariables.get(
-            "connection-timeout-ms",
-          ),
-          requestTimeout: avatarStorageVariables.get("request-timeout-ms"),
-        },
-        requestChecksumCalculation: "WHEN_REQUIRED",
-        responseChecksumValidation: "WHEN_REQUIRED",
-      });
-    }
-    return { client: this.client, config: this.config };
-  }
-
-  private validateObjectKey(
-    objectKey: string,
-    kind?: "staging" | "final",
-  ): void {
-    const prefix: string = kind
-      ? `avatars/${kind}/`
-      : "avatars/(staging|final)/";
-    const suffix: string = kind === "staging" ? "" : "(\\.webp)?";
-    const matchesKeyPattern: boolean = new RegExp(
-      `^${prefix}${avatarStorageVariables.get("object-id-pattern")}${suffix}$`,
-    ).test(objectKey);
-    const isFinalKey: boolean = objectKey.startsWith(
-      avatarStorageVariables.get("final-prefix"),
-    );
-    const finalKeyHasInvalidExtension: boolean =
-      isFinalKey && !objectKey.endsWith(".webp");
-    const isStagingKey: boolean = objectKey.startsWith(
-      avatarStorageVariables.get("staging-prefix"),
-    );
-    const stagingKeyHasInvalidExtension: boolean =
-      isStagingKey && objectKey.endsWith(".webp");
-    const prefixOrFinalExtensionInvalid: boolean =
-      !matchesKeyPattern || finalKeyHasInvalidExtension;
-    const keyInvalid: boolean =
-      prefixOrFinalExtensionInvalid || stagingKeyHasInvalidExtension;
-    if (keyInvalid) {
-      throw new AppError({
-        status: 400,
-        message: "Invalid server-managed avatar object reference",
-      });
-    }
-  }
-
-  private async execute<T extends DataObject>(
-    operation: string,
-    callback: (client: S3Client, config: AvatarStorageConfig) => Promise<T>,
-  ): Promise<SuccessDataAny<T>> {
-    let result: SuccessDataAny<T>;
-    try {
-      const { client, config } = this.getConnection();
-      result = { success: true, data: await callback(client, config) };
-    } catch (error: unknown) {
-      if (error instanceof AppError) {
-        result = handleError<T>(error);
-      } else {
-        const notFound: boolean =
-          error instanceof S3ServiceException &&
-          error.$metadata.httpStatusCode === 404;
-        const preconditionFailed: boolean =
-          error instanceof S3ServiceException &&
-          error.$metadata.httpStatusCode === 412;
-        result = handleError<T>(
-          new AppError({
-            status: notFound ? 404 : preconditionFailed ? 409 : 502,
-            message: notFound
-              ? "Avatar storage object was not found"
-              : preconditionFailed
-                ? "Avatar storage object changed during processing"
-                : "Avatar storage operation failed",
-          }),
-        );
-      }
-    }
-    Logger.report(`AvatarStorageRepository.${operation}`, result);
-    return result;
-  }
 
   async issueUpload(
     contentType: AvatarContentType,
@@ -227,37 +119,6 @@ export class AvatarStorageRepository {
             issuedAt +
               avatarStorageVariables.get("read-expiry-seconds") * 1_000,
           ).toISOString(),
-        };
-      },
-    );
-  }
-
-  async inspectStaging(
-    objectKey: string,
-  ): Promise<SuccessDataAny<AvatarStorageMetadata>> {
-    return this.execute(
-      "inspectStaging",
-      async (
-        client: S3Client,
-        config: AvatarStorageConfig,
-      ): Promise<AvatarStorageMetadata> => {
-        this.validateObjectKey(objectKey, "staging");
-        const metadata = await client.send(
-          new HeadObjectCommand({
-            Bucket: config.R2_BUCKET_NAME,
-            Key: objectKey,
-          }),
-        );
-        if (metadata.ContentLength === undefined) {
-          throw new AppError({
-            status: 502,
-            message: "Avatar storage size is missing",
-          });
-        }
-        return {
-          byteSize: metadata.ContentLength,
-          contentType: metadata.ContentType,
-          etag: metadata.ETag,
         };
       },
     );
@@ -429,5 +290,111 @@ export class AvatarStorageRepository {
         return { objectKey };
       },
     );
+  }
+
+  private getConnection(): { client: S3Client; config: AvatarStorageConfig } {
+    if (!this.client || !this.config) {
+      const result = avatarStorageEnvSchema.safeParse({
+        R2_ACCOUNT_ID: this.envService.getRawEnvValue("R2_ACCOUNT_ID"),
+        R2_ENDPOINT: this.envService.getRawEnvValue("R2_ENDPOINT"),
+        R2_BUCKET_NAME: this.envService.getRawEnvValue("R2_BUCKET_NAME"),
+        R2_ACCESS_KEY_ID: this.envService.getRawEnvValue("R2_ACCESS_KEY_ID"),
+        R2_SECRET_ACCESS_KEY: this.envService.getRawEnvValue(
+          "R2_SECRET_ACCESS_KEY",
+        ),
+      });
+      if (!result.success) {
+        throw new AppError({
+          status: 500,
+          message: "Avatar storage configuration is missing or invalid",
+        });
+      }
+      this.config = result.data;
+      this.client = new S3Client({
+        endpoint: this.config.R2_ENDPOINT,
+        region: "auto",
+        credentials: {
+          accessKeyId: this.config.R2_ACCESS_KEY_ID,
+          secretAccessKey: this.config.R2_SECRET_ACCESS_KEY,
+        },
+        maxAttempts: avatarStorageVariables.get("max-attempts"),
+        requestHandler: {
+          connectionTimeout: avatarStorageVariables.get(
+            "connection-timeout-ms",
+          ),
+          requestTimeout: avatarStorageVariables.get("request-timeout-ms"),
+        },
+        requestChecksumCalculation: "WHEN_REQUIRED",
+        responseChecksumValidation: "WHEN_REQUIRED",
+      });
+    }
+    return { client: this.client, config: this.config };
+  }
+
+  private validateObjectKey(
+    objectKey: string,
+    kind?: "staging" | "final",
+  ): void {
+    const prefix: string = kind
+      ? `avatars/${kind}/`
+      : "avatars/(staging|final)/";
+    const suffix: string = kind === "staging" ? "" : "(\\.webp)?";
+    const matchesKeyPattern: boolean = new RegExp(
+      `^${prefix}${avatarStorageVariables.get("object-id-pattern")}${suffix}$`,
+    ).test(objectKey);
+    const isFinalKey: boolean = objectKey.startsWith(
+      avatarStorageVariables.get("final-prefix"),
+    );
+    const finalKeyHasInvalidExtension: boolean =
+      isFinalKey && !objectKey.endsWith(".webp");
+    const isStagingKey: boolean = objectKey.startsWith(
+      avatarStorageVariables.get("staging-prefix"),
+    );
+    const stagingKeyHasInvalidExtension: boolean =
+      isStagingKey && objectKey.endsWith(".webp");
+    const prefixOrFinalExtensionInvalid: boolean =
+      !matchesKeyPattern || finalKeyHasInvalidExtension;
+    const keyInvalid: boolean =
+      prefixOrFinalExtensionInvalid || stagingKeyHasInvalidExtension;
+    if (keyInvalid) {
+      throw new AppError({
+        status: 400,
+        message: "Invalid server-managed avatar object reference",
+      });
+    }
+  }
+
+  private async execute<T extends DataObject>(
+    operation: string,
+    callback: (client: S3Client, config: AvatarStorageConfig) => Promise<T>,
+  ): Promise<SuccessDataAny<T>> {
+    let result: SuccessDataAny<T>;
+    try {
+      const { client, config } = this.getConnection();
+      result = { success: true, data: await callback(client, config) };
+    } catch (error: unknown) {
+      if (error instanceof AppError) {
+        result = handleError<T>(error);
+      } else {
+        const notFound: boolean =
+          error instanceof S3ServiceException &&
+          error.$metadata.httpStatusCode === 404;
+        const preconditionFailed: boolean =
+          error instanceof S3ServiceException &&
+          error.$metadata.httpStatusCode === 412;
+        result = handleError<T>(
+          new AppError({
+            status: notFound ? 404 : preconditionFailed ? 409 : 502,
+            message: notFound
+              ? "Avatar storage object was not found"
+              : preconditionFailed
+                ? "Avatar storage object changed during processing"
+                : "Avatar storage operation failed",
+          }),
+        );
+      }
+    }
+    Logger.report(`AvatarStorageRepository.${operation}`, result);
+    return result;
   }
 }
