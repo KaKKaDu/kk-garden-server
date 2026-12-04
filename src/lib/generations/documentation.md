@@ -36,7 +36,7 @@ Three simulators help the generators. They keep track of what is already taken, 
 | --------------- | ------------------------------------------------------------------ | --------------------------- |
 | `GridSimulator` | Which cells of the garden are free?                                | Path, trees, bushes, stones |
 | `PathSimulator` | Where does the next step lead, and which cells does the path join? | Path                        |
-| `TileSimulator` | Where inside one cell is there room for a small drawing?           | Decorations                 |
+| `TileSimulator` | Where inside one cell is there room for a small drawing?           | Decorations, small stones   |
 
 **How the path is chosen**
 
@@ -47,11 +47,19 @@ Three simulators help the generators. They keep track of what is already taken, 
 
 **How objects are spread**
 
+First each kind of object gets its number. The settings give a range and a density. The density picks a target inside
+the range, and the final number is chosen at random up to 15% of the range away from the target, rounded up so that
+there is always some spread. With the current settings a garden gets 10 to 12 trees, 8 to 10 bushes and 8 to 10 stones.
+
 The first tree, bush or stone stands on a random free cell. For each next one, every free cell gets a score. Cells
 far from the objects already placed, with no such object right next to them, score higher and are chosen more often.
 
 Trees are larger than one cell, so they have their own grid of 8 × 8 larger cells. When a new grid is made from an
 older one, the taken cells are converted to the new size. This is how trees stay off the path.
+
+Stones are cut from one spritesheet. One stone is picked for each cell and is used both for the saved name and for the
+picture. A stone smaller than the cell gets a random free spot inside it from `TileSimulator`. A stone larger than the
+cell is skipped.
 
 ## Why it was done this way
 
@@ -74,8 +82,6 @@ that lead nowhere and trees standing on them.
 
 ## Limits
 
-- The settings allow a range of objects, but with the current values every garden has exactly 11 trees, 9 bushes and
-  9 stones.
-- Bushes and stones avoid the path but not the trees, so a tree can cover them.
-- `generateStaticObjects` can place a small object at a random point inside its cell, but that step never runs.
-  Every stone is drawn at the default place in its cell.
+- Bushes and stones avoid the path but not the trees, so a tree can cover them. This is intended.
+- Gardens generated before the fix keep exactly 11 trees, 9 bushes and 9 stones, and about half of their stones are
+  saved under the other stone's name. They are drawn correctly, because the client draws the picture data, not the name.

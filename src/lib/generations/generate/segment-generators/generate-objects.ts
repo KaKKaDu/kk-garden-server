@@ -82,8 +82,8 @@ export class ObjectsLayerGenerator<Static extends boolean = false> {
           return null;
         }
         if (
-          randomElement.width < randomElement.width ||
-          randomElement.height < randomElement.height
+          randomElement.width < this.gridConstants.cellSize ||
+          randomElement.height < this.gridConstants.cellSize
         ) {
           coordinates = new TileSimulator(this.gridConstants).placeFigure({
             ...randomElement,
@@ -92,7 +92,7 @@ export class ObjectsLayerGenerator<Static extends boolean = false> {
         return {
           id: randomElement.id,
           spritesheetPath: set.path,
-          element: set.getRandomElement(),
+          element: randomElement,
           cell,
           index,
           innerCoordinates: coordinates || undefined,
@@ -115,7 +115,7 @@ export class ObjectsLayerGenerator<Static extends boolean = false> {
     const target: number =
       minAmount + Math.floor((maxAmount - minAmount) * density);
 
-    const variance: number = Math.floor((maxAmount - minAmount) * 0.15);
+    const variance: number = Math.ceil((maxAmount - minAmount) * 0.15);
 
     const min: number = Math.max(minAmount, target - variance);
     const max: number = Math.min(maxAmount, target + variance);
