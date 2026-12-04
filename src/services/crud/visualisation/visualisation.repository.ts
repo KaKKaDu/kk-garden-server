@@ -113,29 +113,4 @@ export class VisualisationRepository {
       );
     },
   );
-
-  delete = transactional(
-    async (
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationDto>> => {
-      return this.mongoService.execute<VisualisationDto>(
-        async (db: Mongoose): Promise<VisualisationDto> => {
-          const model: Model<VisualisationDto> = this.getModel(db);
-          const query = model.findByIdAndDelete(id);
-          if (session) {
-            query.session(session);
-          }
-          const document: DocumentLike | null = await query.exec();
-
-          if (!document) {
-            throw new Error(`VisualisationDto with id ${id} was not found`);
-          }
-
-          return this.toDto(document);
-        },
-        "VisualisationRepository.delete",
-      );
-    },
-  );
 }

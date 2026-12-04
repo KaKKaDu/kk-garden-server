@@ -1,3 +1,4 @@
+import type { ServerEnvVariable } from "@/../env-vars/env.schema.ts";
 import type { PayloadNormaliser } from "@/services/crypto/types.ts";
 import type {
   EnvService,
@@ -27,34 +28,6 @@ export class CryptoRepository {
   private publicKey: Nullable<KeyObject>;
 
   constructor(private readonly env: EnvService) {}
-
-  private acquirePrivateKey(): Nullable<KeyObject> {
-    if (!this.privateKey) {
-      const fromEnv: Nullable<string> = this.env.getFormattedEnvValue(
-        "SIGNATURE_PRIVATE_KEY",
-        signatureKeyFormatter,
-      );
-      if (!fromEnv) {
-        return null;
-      }
-      this.privateKey = createPrivateKey(fromEnv);
-    }
-    return this.privateKey;
-  }
-
-  private acquirePublicKey(): Nullable<KeyObject> {
-    if (!this.publicKey) {
-      const fromEnv: Nullable<string> = this.env.getFormattedEnvValue(
-        "SIGNATURE_PUBLIC_KEY",
-        signatureKeyFormatter,
-      );
-      if (!fromEnv) {
-        return null;
-      }
-      this.publicKey = createPublicKey(fromEnv);
-    }
-    return this.publicKey;
-  }
 
   createProofSignature<Payload = unknown>(
     payload: Payload,
@@ -113,5 +86,26 @@ export class CryptoRepository {
     } catch (e: unknown) {
       return handleError(e);
     }
+  }
+
+  private acquirePrivateKey(): Nullable<KeyObject> {
+    this.privateKey ??= this.loadKey("SIGNATURE_PRIVATE_KEY", createPrivateKey);
+    return this.privateKey;
+  }
+
+  private acquirePublicKey(): Nullable<KeyObject> {
+    this.publicKey ??= this.loadKey("SIGNATURE_PUBLIC_KEY", createPublicKey);
+    return this.publicKey;
+  }
+
+  private loadKey(
+    variable: ServerEnvVariable,
+    createKey: (pem: string) => KeyObject,
+  ): Nullable<KeyObject> {
+    const pem: Nullable<string> = this.env.getFormattedEnvValue(
+      variable,
+      signatureKeyFormatter,
+    );
+    return pem ? createKey(pem) : null;
   }
 }

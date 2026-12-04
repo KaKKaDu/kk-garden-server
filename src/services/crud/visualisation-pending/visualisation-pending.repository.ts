@@ -194,35 +194,6 @@ export class VisualisationPendingRepository {
     },
   );
 
-  delete = transactional(
-    async (
-      ownerId: string,
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationPendingDto>> => {
-      return this.mongoService.execute<VisualisationPendingDto>(
-        async (db: Mongoose): Promise<VisualisationPendingDto> => {
-          const model: Model<VisualisationPendingDto> = this.getModel(db);
-          const query = model.findOneAndDelete({ _id: id, ownerId });
-          if (session) {
-            query.session(session);
-          }
-          const document: DocumentLike | null = await query.exec();
-
-          if (!document) {
-            throw new AppError({
-              status: 404,
-              message: "Pending visualisation not found",
-            });
-          }
-
-          return this.toDto(document);
-        },
-        "VisualisationPendingRepository.delete",
-      );
-    },
-  );
-
   deleteByPendingId = transactional(
     async (
       ownerId: string,

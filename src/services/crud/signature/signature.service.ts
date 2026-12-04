@@ -43,15 +43,6 @@ export class SignatureService {
     },
   );
 
-  delete = transactional(
-    async (
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<Signature>> => {
-      return this.repository.delete(id, session);
-    },
-  );
-
   mint = transactional(
     async (
       visualisationId: string,

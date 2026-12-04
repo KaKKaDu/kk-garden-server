@@ -66,15 +66,6 @@ export class OwnershipService {
     },
   );
 
-  delete = transactional(
-    async (
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<Ownership>> => {
-      return this.repository.delete(id, session);
-    },
-  );
-
   assign = transactional(
     async (
       userId: string,

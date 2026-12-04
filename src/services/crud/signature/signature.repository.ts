@@ -8,7 +8,6 @@ import {
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import type { CreateSignaturePayload } from "@/services/crud/signature/types.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
-
 import { Variables } from "@lib/variables/variables.ts";
 
 const signatureVariables = Variables.of({
@@ -18,33 +17,6 @@ const signatureVariables = Variables.of({
 
 export class SignatureRepository {
   constructor(private readonly mongoService: MongoService) {}
-
-  private getModel(db: Mongoose): Model<Signature> {
-    const existingModel: Nullable<Model<Signature>> = db.models[
-      signatureVariables.get("model-name")
-    ] as Nullable<Model<Signature>>;
-
-    if (existingModel) {
-      return existingModel;
-    }
-
-    return db.model<Signature>(
-      signatureVariables.get("model-name"),
-      SignatureMongoSchema,
-      signatureVariables.get("collection-name"),
-    );
-  }
-
-  private toDto(document: DocumentLike): Signature {
-    const raw = document.toObject({
-      flattenMaps: true,
-    }) as Omit<Signature, "_id"> & { _id?: unknown };
-
-    return parseSignature({
-      ...raw,
-      _id: String(raw._id),
-    });
-  }
 
   getById = transactional(
     async (
@@ -118,28 +90,30 @@ export class SignatureRepository {
     },
   );
 
-  delete = transactional(
-    async (
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<Signature>> => {
-      return this.mongoService.execute<Signature>(
-        async (db: Mongoose): Promise<Signature> => {
-          const model: Model<Signature> = this.getModel(db);
-          const query = model.findByIdAndDelete(id);
-          if (session) {
-            query.session(session);
-          }
-          const document: DocumentLike | null = await query.exec();
+  private getModel(db: Mongoose): Model<Signature> {
+    const existingModel: Nullable<Model<Signature>> = db.models[
+      signatureVariables.get("model-name")
+    ] as Nullable<Model<Signature>>;
 
-          if (!document) {
-            throw new Error(`Signature with id ${id} was not found`);
-          }
+    if (existingModel) {
+      return existingModel;
+    }
 
-          return this.toDto(document);
-        },
-        "SignatureRepository.delete",
-      );
-    },
-  );
+    return db.model<Signature>(
+      signatureVariables.get("model-name"),
+      SignatureMongoSchema,
+      signatureVariables.get("collection-name"),
+    );
+  }
+
+  private toDto(document: DocumentLike): Signature {
+    const raw = document.toObject({
+      flattenMaps: true,
+    }) as Omit<Signature, "_id"> & { _id?: unknown };
+
+    return parseSignature({
+      ...raw,
+      _id: String(raw._id),
+    });
+  }
 }

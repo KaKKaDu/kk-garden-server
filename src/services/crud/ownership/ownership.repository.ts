@@ -160,29 +160,4 @@ export class OwnershipRepository {
       );
     },
   );
-
-  delete = transactional(
-    async (
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<Ownership>> => {
-      return this.mongoService.execute<Ownership>(
-        async (db: Mongoose): Promise<Ownership> => {
-          const model: Model<Ownership> = this.getModel(db);
-          const query = model.findByIdAndDelete(id);
-          if (session) {
-            query.session(session);
-          }
-          const document: DocumentLike | null = await query.exec();
-
-          if (!document) {
-            throw new Error(`Ownership with id ${id} was not found`);
-          }
-
-          return this.toDto(document);
-        },
-        "OwnershipRepository.delete",
-      );
-    },
-  );
 }

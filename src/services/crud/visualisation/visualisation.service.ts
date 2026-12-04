@@ -81,15 +81,6 @@ export class VisualisationService {
     },
   );
 
-  delete = transactional(
-    async (
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationDto>> => {
-      return this.repository.delete(id, session);
-    },
-  );
-
   createFromData = transactional(
     async (
       data: GardenDrawDataDto,

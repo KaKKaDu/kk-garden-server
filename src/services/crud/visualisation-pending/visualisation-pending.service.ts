@@ -103,16 +103,6 @@ export class VisualisationPendingService {
     },
   );
 
-  delete = transactional(
-    async (
-      ownerId: string,
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationPendingDto>> => {
-      return this.repository.delete(ownerId, id, session);
-    },
-  );
-
   deleteByPendingId = transactional(
     async (
       ownerId: string,
