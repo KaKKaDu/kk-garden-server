@@ -15,7 +15,6 @@ import type {
   ProfileUpdateFields,
 } from "@/services/crud/profile/types.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
-
 import { Variables } from "@lib/variables/variables.ts";
 
 const profileVariables = Variables.of({
@@ -25,33 +24,6 @@ const profileVariables = Variables.of({
 
 export class ProfileRepository {
   constructor(private readonly mongoService: MongoService) {}
-
-  private getModel(db: Mongoose): Model<Profile> {
-    const existingModel: Nullable<Model<Profile>> = db.models[
-      profileVariables.get("model-name")
-    ] as Nullable<Model<Profile>>;
-
-    if (existingModel) {
-      return existingModel;
-    }
-
-    return db.model<Profile>(
-      profileVariables.get("model-name"),
-      ProfileMongoSchema,
-      profileVariables.get("collection-name"),
-    );
-  }
-
-  private toDto(document: DocumentLike): Profile {
-    const raw = document.toObject({
-      flattenMaps: true,
-    }) as Omit<Profile, "_id"> & { _id?: unknown };
-
-    return parseProfile({
-      ...raw,
-      _id: String(raw._id),
-    });
-  }
 
   getById = transactional(
     async (
@@ -149,43 +121,6 @@ export class ProfileRepository {
     },
   );
 
-  setAvatarObjectKey = transactional(
-    async (
-      userId: string,
-      objectKey: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<ProfileAvatarReferenceChange>> => {
-      return this.mongoService.execute<ProfileAvatarReferenceChange>(
-        async (db: Mongoose): Promise<ProfileAvatarReferenceChange> => {
-          const validatedObjectKey: string =
-            ProfileAvatarObjectKeySchema.parse(objectKey);
-          const model: Model<Profile> = this.getModel(db);
-          const document: Nullable<DocumentLike> = await model
-            .findOneAndUpdate(
-              { _id: userId },
-              { $set: { avatarObjectKey: validatedObjectKey } },
-              { new: false, session: session ?? undefined },
-            )
-            .exec();
-          const previousProfile: Nullable<Profile> = document
-            ? this.toDto(document)
-            : null;
-          const previousObjectKey: Nullable<string> =
-            previousProfile?.avatarObjectKey;
-
-          return {
-            previousProfile,
-            displacedAvatarObjectKey:
-              previousObjectKey && previousObjectKey !== validatedObjectKey
-                ? previousObjectKey
-                : null,
-          };
-        },
-        "ProfileRepository.setAvatarObjectKey",
-      );
-    },
-  );
-
   setAvatarObjectKeyIfCurrent = transactional(
     async (
       userId: string,
@@ -198,22 +133,16 @@ export class ProfileRepository {
           const validatedObjectKey: string =
             ProfileAvatarObjectKeySchema.parse(objectKey);
           const model: Model<Profile> = this.getModel(db);
-          const avatarMissing: boolean = !expectedObjectKey;
-          const document: Nullable<DocumentLike> = avatarMissing
-            ? await model
-                .findOneAndUpdate(
-                  { _id: userId, avatarObjectKey: { $exists: false } },
-                  { $set: { avatarObjectKey: validatedObjectKey } },
-                  { new: false, session: session ?? undefined },
-                )
-                .exec()
-            : await model
-                .findOneAndUpdate(
-                  { _id: userId, avatarObjectKey: expectedObjectKey },
-                  { $set: { avatarObjectKey: validatedObjectKey } },
-                  { new: false, session: session ?? undefined },
-                )
-                .exec();
+          const document: Nullable<DocumentLike> = await model
+            .findOneAndUpdate(
+              {
+                _id: userId,
+                avatarObjectKey: expectedObjectKey || { $exists: false },
+              },
+              { $set: { avatarObjectKey: validatedObjectKey } },
+              { new: false, session: session ?? undefined },
+            )
+            .exec();
           const previousProfile: Nullable<Profile> = document
             ? this.toDto(document)
             : null;
@@ -258,4 +187,31 @@ export class ProfileRepository {
       );
     },
   );
+
+  private getModel(db: Mongoose): Model<Profile> {
+    const existingModel: Nullable<Model<Profile>> = db.models[
+      profileVariables.get("model-name")
+    ] as Nullable<Model<Profile>>;
+
+    if (existingModel) {
+      return existingModel;
+    }
+
+    return db.model<Profile>(
+      profileVariables.get("model-name"),
+      ProfileMongoSchema,
+      profileVariables.get("collection-name"),
+    );
+  }
+
+  private toDto(document: DocumentLike): Profile {
+    const raw = document.toObject({
+      flattenMaps: true,
+    }) as Omit<Profile, "_id"> & { _id?: unknown };
+
+    return parseProfile({
+      ...raw,
+      _id: String(raw._id),
+    });
+  }
 }

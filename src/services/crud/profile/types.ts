@@ -1,5 +1,8 @@
-import type { Nullable, Profile } from "@kk-garden/shared/types";
-import type { ProfileAvatarUploadResult } from "@kk-garden/shared/types";
+import type {
+  Nullable,
+  Profile,
+  ProfileAvatarUploadResult,
+} from "@kk-garden/shared/types";
 
 export type ProfileUpdateFields = {
   displayName?: Profile["displayName"];

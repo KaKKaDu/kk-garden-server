@@ -18,6 +18,8 @@ import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import type { AccountDeletionTombstoneService } from "@/services/account-deletion/tombstone/account-deletion-tombstone.service.ts";
 import { captureSuccessData } from "@/utils/capture-success-data.ts";
 import { requireData } from "@/utils/require-data.ts";
+import { runInTransaction } from "@/utils/run-in-transaction.ts";
+import { signAvatar } from "@/utils/sign-avatar.ts";
 import { Logger } from "@lib/logs/logger.ts";
 import { transactional } from "@/types/mongo.types.ts";
 
@@ -61,39 +63,29 @@ export class ProfileLookupService {
 
     const result: SuccessDataAny<ProfileLookup> =
       await this.mongoService.execute(async (db): Promise<ProfileLookup> => {
-        const session = await db.startSession();
-        try {
-          const transactionResult = await session.withTransaction(
-            async (): Promise<ProfileLookup> => {
-              const current: ProfileLookup = requireData(
-                await this.lookupRepository.getProfileById(userId, session),
-                "Profile lookup failed",
-              );
-              if (!current.profile || current.profile.lookupCode) {
-                return current;
-              }
+        return runInTransaction(
+          db,
+          "Profile lookup code transaction did not complete",
+          async (session): Promise<ProfileLookup> => {
+            const current: ProfileLookup = requireData(
+              await this.lookupRepository.getProfileById(userId, session),
+              "Profile lookup failed",
+            );
+            if (!current.profile || current.profile.lookupCode) {
+              return current;
+            }
 
-              await this.tombstones.assertMutationAllowed(userId, session);
-              return requireData(
-                await this.lookupRepository.setCodeIfMissing(
-                  userId,
-                  createLookupCode(),
-                  session,
-                ),
-                "Profile lookup code could not be assigned",
-              );
-            },
-          );
-          if (!transactionResult) {
-            throw new AppError({
-              status: 503,
-              message: "Profile lookup code transaction did not complete",
-            });
-          }
-          return transactionResult;
-        } finally {
-          await session.endSession();
-        }
+            await this.tombstones.assertMutationAllowed(userId, session);
+            return requireData(
+              await this.lookupRepository.setCodeIfMissing(
+                userId,
+                createLookupCode(),
+                session,
+              ),
+              "Profile lookup code could not be assigned",
+            );
+          },
+        );
       }, "ProfileLookupService.ensureOwnerProfile");
     Logger.report("ProfileLookupService.ensureOwnerProfile", result);
     return result;
@@ -104,59 +96,14 @@ export class ProfileLookupService {
     lookupCode: string,
   ): Promise<SuccessDataAny<ProfileLookupCardResponse>> {
     try {
-      requireData(
-        await this.lookupRepository.consumeLimit(requesterId),
-        "Profile lookup rate limit could not be checked",
+      const profile: Profile = await this.findActiveProfile(
+        requesterId,
+        lookupCode,
       );
-
-      const profileLookup: ProfileLookup = requireData(
-        await this.lookupRepository.findByLookupCode(lookupCode),
-        "Profile lookup failed",
+      const avatar: ProfileLookupCardResponse["avatar"] = await signAvatar(
+        this.avatarStorage,
+        profile.avatarObjectKey,
       );
-      const profile: Nullable<Profile> = profileLookup.profile;
-      if (!profile?.lookupCode) {
-        throw new AppError({
-          status: 404,
-          message: "Profile not found",
-        });
-      }
-
-      await this.tombstones.assertNotDeletedAsNotFound(
-        profile._id,
-        "Profile not found",
-      );
-
-      const targetResult: SuccessDataAny<User> =
-        await this.userService.getById.direct(profile._id);
-      if (!targetResult.success || !targetResult.data) {
-        const targetError = targetResult.success
-          ? undefined
-          : targetResult.errors[0];
-        if (targetError?.status === 404) {
-          throw new AppError({
-            status: 404,
-            message: "Profile not found",
-          });
-        }
-        throw new AppError({
-          status: targetError?.status ?? 503,
-          message: "Profile owner status could not be checked",
-        });
-      }
-      if (targetResult.data.status !== "active") {
-        throw new AppError({
-          status: 404,
-          message: "Profile not found",
-        });
-      }
-
-      const avatar: ProfileLookupCardResponse["avatar"] =
-        profile.avatarObjectKey
-          ? requireData(
-              await this.avatarStorage.signRead(profile.avatarObjectKey),
-              "Avatar delivery could not be signed",
-            )
-          : null;
       const result: SuccessDataAny<ProfileLookupCardResponse> = {
         success: true,
         data: { displayName: profile.displayName, avatar },
@@ -176,40 +123,10 @@ export class ProfileLookupService {
     lookupCode: string,
   ): Promise<SuccessDataAny<{ userId: string }>> {
     try {
-      requireData(
-        await this.lookupRepository.consumeLimit(requesterId),
-        "Profile lookup rate limit could not be checked",
+      const profile: Profile = await this.findActiveProfile(
+        requesterId,
+        lookupCode,
       );
-      const profile: Nullable<Profile> = requireData(
-        await this.lookupRepository.findByLookupCode(lookupCode),
-        "Profile lookup failed",
-      ).profile;
-      if (!profile?.lookupCode) {
-        throw new AppError({ status: 404, message: "Profile not found" });
-      }
-
-      await this.tombstones.assertNotDeletedAsNotFound(
-        profile._id,
-        "Profile not found",
-      );
-      const targetResult: SuccessDataAny<User> =
-        await this.userService.getById.direct(profile._id);
-      if (!targetResult.success || !targetResult.data) {
-        const targetError = targetResult.success
-          ? undefined
-          : targetResult.errors[0];
-        if (targetError?.status === 404) {
-          throw new AppError({ status: 404, message: "Profile not found" });
-        }
-        throw new AppError({
-          status: targetError?.status ?? 503,
-          message: "Profile owner status could not be checked",
-        });
-      }
-      if (targetResult.data.status !== "active") {
-        throw new AppError({ status: 404, message: "Profile not found" });
-      }
-
       const result: SuccessDataAny<{ userId: string }> = {
         success: true,
         data: { userId: profile._id },
@@ -247,13 +164,10 @@ export class ProfileLookupService {
           await this.lookupRepository.getProfileById(userId, null),
           "Profile lookup failed",
         ).profile;
-        const avatar: ProfileLookupCardResponse["avatar"] =
-          profile?.avatarObjectKey
-            ? requireData(
-                await this.avatarStorage.signRead(profile.avatarObjectKey),
-                "Avatar delivery could not be signed",
-              )
-            : null;
+        const avatar: ProfileLookupCardResponse["avatar"] = await signAvatar(
+          this.avatarStorage,
+          profile?.avatarObjectKey,
+        );
         return {
           displayName: profile?.displayName ?? "Garden visitor",
           avatar,
@@ -270,4 +184,45 @@ export class ProfileLookupService {
       return this.lookupRepository.invalidateLookupCode(userId, session);
     },
   );
+
+  private async findActiveProfile(
+    requesterId: string,
+    lookupCode: string,
+  ): Promise<Profile> {
+    requireData(
+      await this.lookupRepository.consumeLimit(requesterId),
+      "Profile lookup rate limit could not be checked",
+    );
+    const profile: Nullable<Profile> = requireData(
+      await this.lookupRepository.findByLookupCode(lookupCode),
+      "Profile lookup failed",
+    ).profile;
+    if (!profile?.lookupCode) {
+      throw new AppError({ status: 404, message: "Profile not found" });
+    }
+
+    await this.tombstones.assertNotDeletedAsNotFound(
+      profile._id,
+      "Profile not found",
+    );
+    const targetResult: SuccessDataAny<User> =
+      await this.userService.getById.direct(profile._id);
+    if (!targetResult.success || !targetResult.data) {
+      const targetError = targetResult.success
+        ? undefined
+        : targetResult.errors[0];
+      if (targetError?.status === 404) {
+        throw new AppError({ status: 404, message: "Profile not found" });
+      }
+      throw new AppError({
+        status: targetError?.status ?? 503,
+        message: "Profile owner status could not be checked",
+      });
+    }
+    if (targetResult.data.status !== "active") {
+      throw new AppError({ status: 404, message: "Profile not found" });
+    }
+
+    return profile;
+  }
 }

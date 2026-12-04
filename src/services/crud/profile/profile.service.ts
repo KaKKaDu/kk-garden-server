@@ -31,8 +31,18 @@ import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import { transactional } from "@/types/mongo.types.ts";
 import { captureSuccessData } from "@/utils/capture-success-data.ts";
 import { requireData } from "@/utils/require-data.ts";
+import { runInTransaction } from "@/utils/run-in-transaction.ts";
+import { signAvatar } from "@/utils/sign-avatar.ts";
 import { Logger } from "@lib/logs/logger.ts";
 import type { AccountDeletionTombstoneService } from "@/services/account-deletion/tombstone/account-deletion-tombstone.service.ts";
+
+const createAccent = (
+  customHex: Nullable<string>,
+): ProfileOwnerResponse["accent"] => ({
+  ...(customHex ? { customHex } : {}),
+  effectiveHex: createProfilePalette(customHex ?? DEFAULT_PROFILE_ACCENT_HEX)
+    .accent,
+});
 
 export class ProfileService {
   constructor(
@@ -110,20 +120,13 @@ export class ProfileService {
         });
       }
       const profile: Nullable<Profile> = ownerProfileResult.data.profile;
-      const customHex: Nullable<string> = profile?.accentHex;
-      const palette = createProfilePalette(
-        customHex ?? DEFAULT_PROFILE_ACCENT_HEX,
+      const accent: ProfileOwnerResponse["accent"] = createAccent(
+        profile?.accentHex,
       );
-      const avatar: ProfileOwnerResponse["avatar"] = profile?.avatarObjectKey
-        ? requireData(
-            await this.avatarStorage.signRead(profile.avatarObjectKey),
-            "Avatar delivery could not be signed",
-          )
-        : null;
-      const accent: ProfileOwnerResponse["accent"] = {
-        ...(customHex ? { customHex } : {}),
-        effectiveHex: palette.accent,
-      };
+      const avatar: ProfileOwnerResponse["avatar"] = await signAvatar(
+        this.avatarStorage,
+        profile?.avatarObjectKey,
+      );
       const response: ProfileOwnerResponse = profile
         ? {
             configured: true,
@@ -131,7 +134,7 @@ export class ProfileService {
             ...(profile.bio ? { bio: profile.bio } : {}),
             accent,
             avatar,
-            lookupCode: profile?.lookupCode ?? null,
+            lookupCode: profile.lookupCode ?? null,
           }
         : {
             configured: false,
@@ -176,23 +179,15 @@ export class ProfileService {
           await this.getById.direct(userId),
           "Garden profile lookup failed",
         ).profile;
-        const customHex: Nullable<string> = profile?.accentHex;
-        const avatar: GardenProfileResponse["avatar"] = profile?.avatarObjectKey
-          ? requireData(
-              await this.avatarStorage.signRead(profile.avatarObjectKey),
-              "Avatar delivery could not be signed",
-            )
-          : null;
+        const avatar: GardenProfileResponse["avatar"] = await signAvatar(
+          this.avatarStorage,
+          profile?.avatarObjectKey,
+        );
 
         return {
           displayName: profile?.displayName ?? "Garden owner",
           ...(profile?.bio ? { bio: profile.bio } : {}),
-          accent: {
-            ...(customHex ? { customHex } : {}),
-            effectiveHex: createProfilePalette(
-              customHex ?? DEFAULT_PROFILE_ACCENT_HEX,
-            ).accent,
-          },
+          accent: createAccent(profile?.accentHex),
           avatar,
           lookupCode: profile?.lookupCode ?? null,
         };
@@ -207,44 +202,34 @@ export class ProfileService {
     try {
       const updateResult = await this.mongoService.execute<{ updated: true }>(
         async (db): Promise<{ updated: true }> => {
-          const session = await db.startSession();
-          try {
-            const transactionResult = await session.withTransaction(
-              async (): Promise<{ updated: true }> => {
-                const user: User = requireData(
-                  await this.userService.getById(userId, session),
-                  "Profile owner lookup failed",
-                );
-                if (user.status !== "active") {
-                  throw new AppError({
-                    status: 403,
-                    message: "Only active accounts can update profiles",
-                  });
-                }
+          return runInTransaction(
+            db,
+            "Profile update transaction did not complete",
+            async (session): Promise<{ updated: true }> => {
+              const user: User = requireData(
+                await this.userService.getById(userId, session),
+                "Profile owner lookup failed",
+              );
+              if (user.status !== "active") {
+                throw new AppError({
+                  status: 403,
+                  message: "Only active accounts can update profiles",
+                });
+              }
 
-                const updated: ProfileLookup = requireData(
-                  await this.updateFields(userId, fields, session),
-                  "Profile update failed",
-                );
-                if (!updated.profile) {
-                  throw new AppError({
-                    status: 400,
-                    message: "A display name is required to create a profile",
-                  });
-                }
-                return { updated: true };
-              },
-            );
-            if (!transactionResult) {
-              throw new AppError({
-                status: 503,
-                message: "Profile update transaction did not complete",
-              });
-            }
-            return transactionResult;
-          } finally {
-            await session.endSession();
-          }
+              const updated: ProfileLookup = requireData(
+                await this.updateFields(userId, fields, session),
+                "Profile update failed",
+              );
+              if (!updated.profile) {
+                throw new AppError({
+                  status: 400,
+                  message: "A display name is required to create a profile",
+                });
+              }
+              return { updated: true };
+            },
+          );
         },
         "ProfileService.updateProfile",
       );
@@ -307,40 +292,30 @@ export class ProfileService {
         const clearResult =
           await this.mongoService.execute<ProfileAvatarReferenceChange>(
             async (db): Promise<ProfileAvatarReferenceChange> => {
-              const session = await db.startSession();
-              try {
-                const transactionResult = await session.withTransaction(
-                  async (): Promise<ProfileAvatarReferenceChange> => {
-                    const currentUser: User = requireData(
-                      await this.userService.getById(userId, session),
-                      "Avatar owner lookup failed",
-                    );
-                    if (currentUser.status !== "active") {
-                      throw new AppError({
-                        status: 403,
-                        message: "Only active accounts can remove avatars",
-                      });
-                    }
-                    return requireData(
-                      await this.clearAvatarObjectKeyIfCurrent(
-                        userId,
-                        objectKey,
-                        session,
-                      ),
-                      "Profile avatar could not be cleared",
-                    );
-                  },
-                );
-                if (!transactionResult) {
-                  throw new AppError({
-                    status: 503,
-                    message: "Avatar removal transaction did not complete",
-                  });
-                }
-                return transactionResult;
-              } finally {
-                await session.endSession();
-              }
+              return runInTransaction(
+                db,
+                "Avatar removal transaction did not complete",
+                async (session): Promise<ProfileAvatarReferenceChange> => {
+                  const currentUser: User = requireData(
+                    await this.userService.getById(userId, session),
+                    "Avatar owner lookup failed",
+                  );
+                  if (currentUser.status !== "active") {
+                    throw new AppError({
+                      status: 403,
+                      message: "Only active accounts can remove avatars",
+                    });
+                  }
+                  return requireData(
+                    await this.clearAvatarObjectKeyIfCurrent(
+                      userId,
+                      objectKey,
+                      session,
+                    ),
+                    "Profile avatar could not be cleared",
+                  );
+                },
+              );
             },
             "ProfileService.removeAvatar",
           );
@@ -374,105 +349,92 @@ export class ProfileService {
   ): Promise<SuccessDataAny<ProfileAvatarFinalizeCommit>> {
     return this.mongoService.execute(
       async (db): Promise<ProfileAvatarFinalizeCommit> => {
-        const session = await db.startSession();
-        try {
-          const transactionResult: SuccessDataAny<ProfileAvatarFinalizeCommit> =
-            await session.withTransaction(
-              async (): Promise<
-                SuccessDataAny<ProfileAvatarFinalizeCommit>
-              > => {
-                const user: User = requireData(
-                  await this.userService.getById(input.ownerId, session),
-                  "Avatar owner lookup failed",
-                );
-                if (user.status !== "active") {
-                  throw new AppError({
-                    status: 403,
-                    message: "Only active accounts can finalize avatars",
-                  });
-                }
-
-                const profile: Nullable<Profile> = requireData(
-                  await this.getById(input.ownerId, session),
-                  "Avatar profile lookup failed",
-                ).profile;
-                if (!profile?.displayName) {
-                  throw new AppError({
-                    status: 409,
-                    message:
-                      "Save a profile display name before finalizing an avatar",
-                  });
-                }
-                if (
-                  (profile.avatarObjectKey ?? null) !==
-                  input.expectedAvatarObjectKey
-                ) {
-                  throw new AppError({
-                    status: 409,
-                    message: "The profile avatar changed; retry finalization",
-                  });
-                }
-
-                const committedAt: Date = new Date();
-                const avatarResult = {
-                  objectKey: input.candidateObjectKey,
-                  width: input.width,
-                  height: input.height,
-                  committedAt,
-                };
-                const completed = requireData(
-                  await this.uploadRepository.complete(
-                    {
-                      uploadId: input.uploadId,
-                      ownerId: input.ownerId,
-                      claimToken: input.claimToken,
-                      candidateObjectKey: input.candidateObjectKey,
-                      result: avatarResult,
-                      committedAt,
-                    },
-                    session,
-                  ),
-                  "Avatar completion could not be recorded",
-                );
-                if (!completed.updated) {
-                  throw new AppError({
-                    status: 409,
-                    message: "Avatar finalization claim expired or changed",
-                  });
-                }
-
-                const changed = requireData(
-                  await this.setAvatarObjectKeyIfCurrent(
-                    input.ownerId,
-                    input.candidateObjectKey,
-                    input.expectedAvatarObjectKey,
-                    session,
-                  ),
-                  "Profile avatar update failed",
-                );
-                if (!changed.previousProfile) {
-                  throw new AppError({
-                    status: 409,
-                    message: "Profile avatar changed during finalization",
-                  });
-                }
-                return {
-                  success: true,
-                  data: {
-                    result: avatarResult,
-                    displacedAvatarObjectKey:
-                      changed.displacedAvatarObjectKey ?? null,
-                  },
-                };
-              },
+        return runInTransaction(
+          db,
+          "Avatar finalization transaction failed",
+          async (session): Promise<ProfileAvatarFinalizeCommit> => {
+            const user: User = requireData(
+              await this.userService.getById(input.ownerId, session),
+              "Avatar owner lookup failed",
             );
-          return requireData(
-            transactionResult,
-            "Avatar finalization transaction failed",
-          );
-        } finally {
-          await session.endSession();
-        }
+            if (user.status !== "active") {
+              throw new AppError({
+                status: 403,
+                message: "Only active accounts can finalize avatars",
+              });
+            }
+
+            const profile: Nullable<Profile> = requireData(
+              await this.getById(input.ownerId, session),
+              "Avatar profile lookup failed",
+            ).profile;
+            if (!profile?.displayName) {
+              throw new AppError({
+                status: 409,
+                message:
+                  "Save a profile display name before finalizing an avatar",
+              });
+            }
+            if (
+              (profile.avatarObjectKey ?? null) !==
+              input.expectedAvatarObjectKey
+            ) {
+              throw new AppError({
+                status: 409,
+                message: "The profile avatar changed; retry finalization",
+              });
+            }
+
+            const committedAt: Date = new Date();
+            const avatarResult = {
+              objectKey: input.candidateObjectKey,
+              width: input.width,
+              height: input.height,
+              committedAt,
+            };
+            const completed = requireData(
+              await this.uploadRepository.complete(
+                {
+                  uploadId: input.uploadId,
+                  ownerId: input.ownerId,
+                  claimToken: input.claimToken,
+                  candidateObjectKey: input.candidateObjectKey,
+                  result: avatarResult,
+                  committedAt,
+                },
+                session,
+              ),
+              "Avatar completion could not be recorded",
+            );
+            if (!completed.updated) {
+              throw new AppError({
+                status: 409,
+                message: "Avatar finalization claim expired or changed",
+              });
+            }
+
+            const changed = requireData(
+              await this.setAvatarObjectKeyIfCurrent(
+                input.ownerId,
+                input.candidateObjectKey,
+                input.expectedAvatarObjectKey,
+                session,
+              ),
+              "Profile avatar update failed",
+            );
+            if (!changed.previousProfile) {
+              throw new AppError({
+                status: 409,
+                message: "Profile avatar changed during finalization",
+              });
+            }
+            return {
+              result: avatarResult,
+              displacedAvatarObjectKey:
+                changed.displacedAvatarObjectKey ?? null,
+            };
+          },
+        );
       },
       "ProfileService.finalizeAvatar",
     );
@@ -495,17 +457,6 @@ export class ProfileService {
     ): Promise<SuccessDataAny<ProfileLookup>> => {
       await this.tombstones.assertMutationAllowed(userId, session);
       return this.repository.updateFields(userId, fields, session);
-    },
-  );
-
-  setAvatarObjectKey = transactional(
-    async (
-      userId: string,
-      objectKey: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<ProfileAvatarReferenceChange>> => {
-      await this.tombstones.assertMutationAllowed(userId, session);
-      return this.repository.setAvatarObjectKey(userId, objectKey, session);
     },
   );
 
