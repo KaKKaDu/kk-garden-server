@@ -46,6 +46,67 @@ export class ObjectsLayerGenerator<Static extends boolean = false> {
     this.spriteSet = spriteSet;
   }
 
+  public generateObjects(): GeneratedAnimatedSpritesDrawData {
+    const placements: Cell[] = this.getSpritePlacements();
+    const set = this.spriteSet as AnimatedSpriteSet<string>;
+
+    const data: SpriteData[] = placements.map((cell: Cell): SpriteData => {
+      return {
+        sprite: set.getRandomSprite().sprite,
+        cell,
+      };
+    });
+
+    return {
+      report: generateAnimatedReport(
+        animatedReportElementsFromSpriteData(data),
+      ),
+      grid: this.grid,
+      data,
+    };
+  }
+
+  public generateStaticObjects(index: number): GeneratedStaticSpritesDrawData {
+    const placements: Cell[] = this.getSpritePlacements();
+    const set = this.spriteSet as SpritesheetSet<string>;
+
+    const data: WithId<GridDrawerElement>[] = placements
+      .map((cell: Cell): Nullable<WithId<GridDrawerElement>> => {
+        const randomElement: WithId<SpritesheetElement> =
+          set.getRandomElement();
+        let coordinates: Nullable<Coordinates> = null;
+        if (
+          randomElement.width > this.gridConstants.cellSize ||
+          randomElement.height > this.gridConstants.cellSize
+        ) {
+          return null;
+        }
+        if (
+          randomElement.width < randomElement.width ||
+          randomElement.height < randomElement.height
+        ) {
+          coordinates = new TileSimulator(this.gridConstants).placeFigure({
+            ...randomElement,
+          });
+        }
+        return {
+          id: randomElement.id,
+          spritesheetPath: set.path,
+          element: set.getRandomElement(),
+          cell,
+          index,
+          innerCoordinates: coordinates || undefined,
+        };
+      })
+      .filter(Boolean) as WithId<GridDrawerElement>[];
+
+    return {
+      report: generateStaticReport(data),
+      grid: this.grid,
+      data,
+    };
+  }
+
   private generateObjectCount(): number {
     const minAmount: number = this.objectConstants.minObjectsCount;
     const maxAmount: number = this.objectConstants.maxObjectsCount;
@@ -138,66 +199,5 @@ export class ObjectsLayerGenerator<Static extends boolean = false> {
     }
 
     return placed;
-  }
-
-  public generateObjects(): GeneratedAnimatedSpritesDrawData {
-    const placements: Cell[] = this.getSpritePlacements();
-    const set = this.spriteSet as AnimatedSpriteSet<string>;
-
-    const data: SpriteData[] = placements.map((cell: Cell): SpriteData => {
-      return {
-        sprite: set.getRandomSprite().sprite,
-        cell,
-      };
-    });
-
-    return {
-      report: generateAnimatedReport(
-        animatedReportElementsFromSpriteData(data),
-      ),
-      grid: this.grid,
-      data,
-    };
-  }
-
-  public generateStaticObjects(index: number): GeneratedStaticSpritesDrawData {
-    const placements: Cell[] = this.getSpritePlacements();
-    const set = this.spriteSet as SpritesheetSet<string>;
-
-    const data: WithId<GridDrawerElement>[] = placements
-      .map((cell: Cell): Nullable<WithId<GridDrawerElement>> => {
-        const randomElement: WithId<SpritesheetElement> =
-          set.getRandomElement();
-        let coordinates: Nullable<Coordinates> = null;
-        if (
-          randomElement.width > this.gridConstants.cellSize ||
-          randomElement.height > this.gridConstants.cellSize
-        ) {
-          return null;
-        }
-        if (
-          randomElement.width < randomElement.width ||
-          randomElement.height < randomElement.height
-        ) {
-          coordinates = new TileSimulator(this.gridConstants).placeFigure({
-            ...randomElement,
-          });
-        }
-        return {
-          id: randomElement.id,
-          spritesheetPath: set.path,
-          element: set.getRandomElement(),
-          cell,
-          index,
-          innerCoordinates: coordinates || undefined,
-        };
-      })
-      .filter(Boolean) as WithId<GridDrawerElement>[];
-
-    return {
-      report: generateStaticReport(data),
-      grid: this.grid,
-      data,
-    };
   }
 }

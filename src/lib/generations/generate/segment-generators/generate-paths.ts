@@ -32,6 +32,25 @@ export class PathsLayerGenerator {
     this.pathConsts = pathConstants;
   }
 
+  public generatePaths(): GeneratedPathsDrawData {
+    const grid: GridSimulator = new GridSimulator(this.consts);
+    const pathElements: WithId<GridDrawerElement>[] = [];
+    for (let i: number = 0; i < this.pathConsts.pathsCount; i++) {
+      const edge: Nullable<{ cell: Cell; direction: Direction }> =
+        this.getRandomEdgeTile(grid);
+      if (!edge) break;
+      grid.reserve(edge.cell);
+      pathElements.push(
+        ...this.generatePath(grid, edge.cell, edge.direction, 3 + i),
+      );
+    }
+    return {
+      report: generateStaticReport(pathElements),
+      grid,
+      pathElements,
+    };
+  }
+
   private generateMapKey(dirs: Direction[]): string {
     return dirs.sort().join("-");
   }
@@ -175,7 +194,7 @@ export class PathsLayerGenerator {
     };
   }
 
-  private lastTern(history: Move[]): Nullable<"left" | "right"> {
+  private getLastTurn(history: Move[]): Nullable<"left" | "right"> {
     return history.find((move: Move) => move === "left" || move === "right");
   }
 
@@ -215,7 +234,7 @@ export class PathsLayerGenerator {
 
         if (move === "straight") weight += 2 * (1 / this.pathConsts.turnWeight);
 
-        const lastTurn = this.lastTern(history);
+        const lastTurn = this.getLastTurn(history);
         if (lastTurn === move) {
           continue;
         }
@@ -280,24 +299,5 @@ export class PathsLayerGenerator {
         };
       })
       .filter(Boolean) as WithId<GridDrawerElement>[];
-  }
-
-  public generatePaths(): GeneratedPathsDrawData {
-    const grid: GridSimulator = new GridSimulator(this.consts);
-    const pathElements: WithId<GridDrawerElement>[] = [];
-    for (let i: number = 0; i < this.pathConsts.pathsCount; i++) {
-      const edge: Nullable<{ cell: Cell; direction: Direction }> =
-        this.getRandomEdgeTile(grid);
-      if (!edge) break;
-      grid.reserve(edge.cell);
-      pathElements.push(
-        ...this.generatePath(grid, edge.cell, edge.direction, 3 + i),
-      );
-    }
-    return {
-      report: generateStaticReport(pathElements),
-      grid,
-      pathElements,
-    };
   }
 }

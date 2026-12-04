@@ -1,6 +1,5 @@
 import type {
   GardenDrawData,
-  GardenGridConstants,
   GardenGridConstantsDto,
   StaticDrawReport,
 } from "@kk-garden/shared/types";
@@ -64,7 +63,7 @@ export class GardenGenerator {
     const stoneGenerator = new ObjectsLayerGenerator<true>(
       StonesSpritesheetSet,
       this.config.gridConstants,
-      this.config.stonConstants,
+      this.config.stoneConstants,
       bushes.grid,
     );
     const stones: GeneratedStaticSpritesDrawData =
@@ -77,13 +76,6 @@ export class GardenGenerator {
       stones: stones.data,
     };
   }
-
-  public static getGridConstants = (): GardenGridConstants => {
-    return {
-      gridConstants: generationsConfig.gridConstants,
-      largeGridConstants: generationsConfig.largeGridConstants,
-    };
-  };
 
   public static getGridConstantsDto = (): GardenGridConstantsDto => {
     return {

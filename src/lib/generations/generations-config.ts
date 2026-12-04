@@ -11,7 +11,7 @@ export type GardenGeneratorConfig = {
   pathConstants: PathConstants;
   decorationConstants: DecorationConstants;
   bushConstants: ObjectConstants;
-  stonConstants: ObjectConstants;
+  stoneConstants: ObjectConstants;
   treeConstants: ObjectConstants;
 };
 
@@ -49,7 +49,7 @@ export const generationsConfig = {
       maxAmount: 14,
     },
   ),
-  stonConstants: new ObjectConstants(
+  stoneConstants: new ObjectConstants(
     {
       density: 0.3,
       grouping: 0.4,

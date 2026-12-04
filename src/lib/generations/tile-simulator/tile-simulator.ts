@@ -16,6 +16,27 @@ export class TileSimulator {
   private prefix: number[][] = [];
   private readonly padding: number = 2;
 
+  constructor(consts: GridConstants, padding: number = 2) {
+    this.constants = consts;
+    this.initTile();
+    this.computePrefix();
+    this.padding = padding;
+  }
+
+  public placeFigure(size: SizeMeasures): Nullable<Coordinates> {
+    const fits: Cell[] = this.findAllFits(size);
+    if (fits.length <= 0) {
+      return null;
+    }
+
+    const randomFit: Cell = fits[Math.floor(Math.random() * fits.length)];
+    this.reserveRectangle(randomFit, size);
+    return {
+      x: randomFit.column,
+      y: randomFit.row,
+    };
+  }
+
   private initTile = (): void => {
     for (let row: number = 0; row < this.constants.cellSize; row++) {
       if (row === 0 || row === this.constants.cellSize - 1) {
@@ -52,13 +73,6 @@ export class TileSimulator {
     }
 
     this.prefix = prefix;
-  }
-
-  constructor(consts: GridConstants, padding: number = 2) {
-    this.constants = consts;
-    this.initTile();
-    this.computePrefix();
-    this.padding = padding;
   }
 
   private isFree(cell: Cell, size: SizeMeasures): boolean {
@@ -123,19 +137,5 @@ export class TileSimulator {
       }
     }
     this.computePrefix();
-  }
-
-  public placeFigure(size: SizeMeasures): Nullable<Coordinates> {
-    const fits: Cell[] = this.findAllFits(size);
-    if (fits.length <= 0) {
-      return null;
-    }
-
-    const randomFit: Cell = fits[Math.floor(Math.random() * fits.length)];
-    this.reserveRectangle(randomFit, size);
-    return {
-      x: randomFit.column,
-      y: randomFit.row,
-    };
   }
 }

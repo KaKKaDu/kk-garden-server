@@ -1,14 +1,20 @@
 import {
   type Cell,
+  type Direction,
   directions,
   type GridPathElement,
   type Move,
   type Nullable,
 } from "@kk-garden/shared/types";
 
-type PathSimulatorMapKey = `${number}|${number}`;
+const rotationMap = {
+  top: 0,
+  right: 90,
+  bottom: 180,
+  left: 270,
+} as const satisfies Record<Direction, number>;
 
-type Direction = "top" | "bottom" | "left" | "right";
+type PathSimulatorMapKey = `${number}|${number}`;
 
 type PathSimulatorMap = Map<PathSimulatorMapKey, PathSegment>;
 
@@ -90,13 +96,6 @@ class ExitPathSegment extends PathSegment {
   }
 }
 
-const rotationMap = {
-  top: 0,
-  right: 90,
-  bottom: 180,
-  left: 270,
-} as const satisfies Record<Direction, number>;
-
 export class PathSimulator {
   private path: PathSimulatorMap = new Map<`${number}|${number}`, PathSegment>(
     [],
@@ -104,6 +103,67 @@ export class PathSimulator {
   private current: Cell;
   private rotation: number;
   private readonly index: number;
+
+  constructor(startCell: Cell, startRotation: Direction, pathIndex: number) {
+    this.current = startCell;
+    this.rotation = rotationMap[startRotation] || rotationMap.top;
+    this.index = pathIndex;
+    const exitDirection: Direction = this.getDirectionFromRotation(
+      rotationMap[startRotation] + 180,
+    );
+    const firstSegment = new PathSegment();
+    firstSegment.setSurrounding(exitDirection, new ExitPathSegment());
+    this.path.set(this.getMapKey(startCell), firstSegment);
+  }
+
+  public go(move: Move): Cell {
+    const handleDirection: Direction = this.getDirectionFromMove(move);
+    const degree: number = this.rotation + rotationMap[handleDirection];
+    const newDirection: Direction = this.getDirectionFromRotation(degree);
+    const nextCell: Cell = this.getNextCell(this.current, newDirection);
+    if (move === "back") {
+      this.deletePath(this.current);
+    } else {
+      this.setNewPath(nextCell);
+    }
+    this.current = { ...nextCell };
+    this.rotation = degree % 360;
+    return nextCell;
+  }
+
+  public getFinalPathSegments(): GridPathElement[] {
+    return Array.from(this.path.entries())
+      .map(
+        ([key, segment]: [
+          PathSimulatorMapKey,
+          PathSegment,
+        ]): Nullable<GridPathElement> => {
+          if (segment instanceof ExitPathSegment) {
+            return null;
+          }
+          return {
+            cell: this.parseMapKey(key),
+            directions: segment.directions,
+            index: this.index,
+          };
+        },
+      )
+      .filter(Boolean) as GridPathElement[];
+  }
+
+  public simulate(move: Move): Nullable<Cell> {
+    const current = this.current;
+
+    let tempRotation = this.rotation;
+
+    if (move === "left") tempRotation += rotationMap["left"];
+
+    if (move === "right") tempRotation += rotationMap["right"];
+
+    const direction: Direction = this.getDirectionFromRotation(tempRotation);
+
+    return this.getNextCell(current, direction);
+  }
 
   private getMapKey = (cell: Cell): PathSimulatorMapKey => {
     return `${cell.row}|${cell.column}`;
@@ -132,18 +192,6 @@ export class PathSimulator {
       ([, value]) => value === index,
     )?.[0] as Direction;
   };
-
-  constructor(startCell: Cell, startRotation: Direction, pathIndex: number) {
-    this.current = startCell;
-    this.rotation = rotationMap[startRotation] || rotationMap.top;
-    this.index = pathIndex;
-    const exitDirection: Direction = this.getDirectionFromRotation(
-      rotationMap[startRotation] + 180,
-    );
-    const firstSegment = new PathSegment();
-    firstSegment.setSurrounding(exitDirection, new ExitPathSegment());
-    this.path.set(this.getMapKey(startCell), firstSegment);
-  }
 
   private getNextCell = (cell: Cell, direction: Direction): Cell => {
     switch (direction) {
@@ -233,53 +281,4 @@ export class PathSimulator {
       }
     });
   };
-
-  public go(move: Move): Cell {
-    const handleDirection: Direction = this.getDirectionFromMove(move);
-    const degree: number = this.rotation + rotationMap[handleDirection];
-    const newDirection: Direction = this.getDirectionFromRotation(degree);
-    const nextCell: Cell = this.getNextCell(this.current, newDirection);
-    if (move === "back") {
-      this.deletePath(this.current);
-    } else {
-      this.setNewPath(nextCell);
-    }
-    this.current = { ...nextCell };
-    this.rotation = degree % 360;
-    return nextCell;
-  }
-
-  public getFinalPathSegments(): GridPathElement[] {
-    return Array.from(this.path.entries())
-      .map(
-        ([key, segment]: [
-          PathSimulatorMapKey,
-          PathSegment,
-        ]): Nullable<GridPathElement> => {
-          if (segment instanceof ExitPathSegment) {
-            return null;
-          }
-          return {
-            cell: this.parseMapKey(key),
-            directions: segment.directions,
-            index: this.index,
-          };
-        },
-      )
-      .filter(Boolean) as GridPathElement[];
-  }
-
-  public simulate(move: Move): Nullable<Cell> {
-    const current = this.current;
-
-    let tempRotation = this.rotation;
-
-    if (move === "left") tempRotation += rotationMap["left"];
-
-    if (move === "right") tempRotation += rotationMap["right"];
-
-    const direction: Direction = this.getDirectionFromRotation(tempRotation);
-
-    return this.getNextCell(current, direction);
-  }
 }
