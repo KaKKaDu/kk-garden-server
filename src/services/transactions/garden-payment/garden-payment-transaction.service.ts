@@ -14,6 +14,7 @@ import type { MockPaymentConfirmation } from "@/services/crud/garden-payment/typ
 import type { UserService } from "@/services/crud/user/user.service.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import { requireData } from "@/utils/require-data.ts";
+import { runInTransaction } from "@/utils/run-in-transaction.ts";
 
 export class GardenPaymentTransactionService {
   constructor(
@@ -138,33 +139,10 @@ export class GardenPaymentTransactionService {
 
         const normalizedRecipientEmail: string =
           GardenPaymentRecipientEmailSchema.parse(recipientEmail);
-        const recipientLookup = requireData(
-          await this.userService.findByEmail(normalizedRecipientEmail, session),
-          "Gift recipient eligibility could not be checked",
+        const recipient: Nullable<User> = await this.findEligibleGiftRecipient(
+          normalizedRecipientEmail,
+          session,
         );
-        const recipient: Nullable<User> = recipientLookup.user;
-        if (recipient && recipient.status !== "active") {
-          throw new AppError({
-            status: 409,
-            message: "Gift recipient is not eligible",
-          });
-        }
-
-        if (recipient) {
-          const ownershipExists: boolean = requireData(
-            await this.ownershipService.hasOwnershipForUser(
-              recipient._id,
-              session,
-            ),
-            "Gift recipient eligibility could not be checked",
-          ).exists;
-          if (ownershipExists) {
-            throw new AppError({
-              status: 409,
-              message: "Gift recipient is not eligible",
-            });
-          }
-        }
 
         const existingEntitlement = requireData(
           await this.repository.findPaidForRecipient(
@@ -260,32 +238,7 @@ export class GardenPaymentTransactionService {
           });
         }
 
-        const recipientLookup = requireData(
-          await this.userService.findByEmail(payment.recipientEmail, session),
-          "Gift recipient eligibility could not be checked",
-        );
-        const recipient: Nullable<User> = recipientLookup.user;
-        if (recipient && recipient.status !== "active") {
-          throw new AppError({
-            status: 409,
-            message: "Gift recipient is not eligible",
-          });
-        }
-        if (recipient) {
-          const ownershipExists: boolean = requireData(
-            await this.ownershipService.hasOwnershipForUser(
-              recipient._id,
-              session,
-            ),
-            "Gift recipient eligibility could not be checked",
-          ).exists;
-          if (ownershipExists) {
-            throw new AppError({
-              status: 409,
-              message: "Gift recipient is not eligible",
-            });
-          }
-        }
+        await this.findEligibleGiftRecipient(payment.recipientEmail, session);
 
         const transition = requireData(
           await this.repository.confirmPendingMockPayment(
@@ -366,30 +319,46 @@ export class GardenPaymentTransactionService {
     );
   }
 
+  private async findEligibleGiftRecipient(
+    recipientEmail: string,
+    session: ClientSession,
+  ): Promise<Nullable<User>> {
+    const recipientLookup = requireData(
+      await this.userService.findByEmail(recipientEmail, session),
+      "Gift recipient eligibility could not be checked",
+    );
+    const recipient: Nullable<User> = recipientLookup.user;
+    if (recipient && recipient.status !== "active") {
+      throw new AppError({
+        status: 409,
+        message: "Gift recipient is not eligible",
+      });
+    }
+
+    if (recipient) {
+      const ownershipExists: boolean = requireData(
+        await this.ownershipService.hasOwnershipForUser(recipient._id, session),
+        "Gift recipient eligibility could not be checked",
+      ).exists;
+      if (ownershipExists) {
+        throw new AppError({
+          status: 409,
+          message: "Gift recipient is not eligible",
+        });
+      }
+    }
+
+    return recipient;
+  }
+
   private execute<T extends DataObject>(
     context: string,
     operation: (session: ClientSession) => Promise<T>,
   ): Promise<SuccessDataAny<T>> {
-    return this.mongoService.execute(async (db: Mongoose): Promise<T> => {
-      const session: ClientSession = await db.startSession();
-      try {
-        const transactionResult: SuccessDataAny<T> =
-          await session.withTransaction(
-            async (): Promise<SuccessDataAny<T>> => ({
-              success: true,
-              data: await operation(session),
-            }),
-          );
-        if (!transactionResult.success || !transactionResult.data) {
-          throw new AppError({
-            status: 503,
-            message: "Payment transaction did not complete",
-          });
-        }
-        return transactionResult.data;
-      } finally {
-        await session.endSession();
-      }
-    }, context);
+    return this.mongoService.execute(
+      (db: Mongoose): Promise<T> =>
+        runInTransaction(db, "Payment transaction did not complete", operation),
+      context,
+    );
   }
 }

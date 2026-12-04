@@ -49,7 +49,8 @@ A request passes these checks:
 Operations return a result that is either a success with data or a list of errors.
 `captureSuccessData` turns a thrown error into such a result and logs it, and `requireData` takes the
 data out or throws the error again. `HandleRouteError` turns errors into the answer that the client
-receives.
+receives. `sendUserResult` does these steps for routes that answer a signed-in user with the result of one
+operation.
 
 ## Why it was done this way
 

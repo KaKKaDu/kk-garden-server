@@ -9,7 +9,7 @@ import { getEnvService } from "@/services/env/index.ts";
 import { getMongoService } from "@/services/mongo/index.ts";
 import type { Nullable } from "@kk-garden/shared/types";
 import { Resend } from "resend";
-import { parseClientOrigins } from "@/lib/auth/auth-origins.ts";
+import { parseClientOrigins } from "@lib/auth/auth-origins.ts";
 
 const repositorySingleton: GardenPaymentRepository =
   new GardenPaymentRepository(getMongoService());

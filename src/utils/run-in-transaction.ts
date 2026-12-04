@@ -1,7 +1,7 @@
-import { AppError } from "@kk-garden/shared/errors";
+import { AppError, type DataObject } from "@kk-garden/shared/errors";
 import type { ClientSession, Mongoose } from "mongoose";
 
-export const runInTransaction = async <T extends object>(
+export const runInTransaction = async <T extends DataObject>(
   db: Mongoose,
   incompleteMessage: string,
   operation: (session: ClientSession) => Promise<T>,
