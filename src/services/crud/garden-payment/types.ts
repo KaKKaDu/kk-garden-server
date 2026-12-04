@@ -8,5 +8,6 @@ export type MockPaymentConfirmation = Pick<
 export type GardenPaymentDeletionResult = {
   deletedSelfPayments: number;
   unlinkedGiftPayerIds: number;
+  deletedGiftGardens: number;
   unlinkedGiftRecipientIds: number;
 };

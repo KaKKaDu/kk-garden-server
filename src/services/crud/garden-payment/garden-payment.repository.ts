@@ -294,6 +294,7 @@ export class GardenPaymentRepository {
           const query = this.getModel(db).exists({
             recipientEmail,
             recipientUserId: null,
+            state: { $ne: "garden_deleted" },
           });
           if (session) query.session(session);
           return { exists: (await query.exec()) !== null };
@@ -323,6 +324,7 @@ export class GardenPaymentRepository {
                 {
                   recipientEmail,
                   recipientUserId: null,
+                  state: { $ne: "garden_deleted" },
                 },
                 { $set: { recipientUserId } },
                 { session, runValidators: true },
@@ -369,6 +371,18 @@ export class GardenPaymentRepository {
               { session, runValidators: true },
             )
             .exec();
+          const deletedGiftGardens = await model
+            .updateMany(
+              {
+                isGift: true,
+                recipientUserId: userId,
+                state: "paid",
+                ownershipId: { $ne: null },
+              },
+              { $set: { state: "garden_deleted" } },
+              { session, runValidators: true },
+            )
+            .exec();
           const unlinkedRecipients = await model
             .updateMany(
               { isGift: true, recipientUserId: userId },
@@ -379,6 +393,7 @@ export class GardenPaymentRepository {
           return {
             deletedSelfPayments: deleted.deletedCount,
             unlinkedGiftPayerIds: unlinkedPayers.modifiedCount,
+            deletedGiftGardens: deletedGiftGardens.modifiedCount,
             unlinkedGiftRecipientIds: unlinkedRecipients.modifiedCount,
           };
         },

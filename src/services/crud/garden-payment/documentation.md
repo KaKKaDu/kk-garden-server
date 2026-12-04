@@ -35,6 +35,7 @@ payments. A person can pay for themselves or give a garden to someone else as a 
    garden or a paid payment.
 2. When the payment is confirmed, the recipient gets an invitation email in the colour of the payer's profile.
 3. If the recipient has no account yet, the gift is linked to them when they create one with this email address.
+   A gift whose garden was deleted together with the recipient's account is never linked again.
 4. The payer can see all their gifts and send a failed invitation again.
 
 **Test payments.** No real payment provider is connected. In a development environment, a setting allows the payer
@@ -62,5 +63,8 @@ one person two gardens, or charge them twice for one.
 ## Limits
 
 - Only test payments are possible, so money cannot be paid or returned yet.
-- The same person cannot receive a second garden. This is also true for someone who used a gift, deleted their
-  account and came back with the same email address.
+- The same person cannot have two paid payments at once.
+- A used gift is never given back. When its recipient deletes their account, the gift becomes `garden_deleted`, is
+  unlinked from the account and is skipped when a new account with the same email address is linked. That email
+  can get a new garden only through a new payment. An unused gift is only unlinked, so it stays available for that
+  email. Gifts of accounts deleted before this rule existed are corrected once by hand in the database.
