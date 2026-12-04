@@ -8,7 +8,6 @@ import {
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import type { CreateVisualisationPayload } from "@/services/crud/visualisation/types.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
-
 import { Variables } from "@lib/variables/variables.ts";
 
 const visualisationVariables = Variables.of({
@@ -18,33 +17,6 @@ const visualisationVariables = Variables.of({
 
 export class VisualisationRepository {
   constructor(private readonly mongoService: MongoService) {}
-
-  private getModel(db: Mongoose): Model<VisualisationDto> {
-    const existingModel: Nullable<Model<VisualisationDto>> = db.models[
-      visualisationVariables.get("model-name")
-    ] as Nullable<Model<VisualisationDto>>;
-
-    if (existingModel) {
-      return existingModel;
-    }
-
-    return db.model<VisualisationDto>(
-      visualisationVariables.get("model-name"),
-      VisualisationDtoMongoSchema,
-      visualisationVariables.get("collection-name"),
-    );
-  }
-
-  private toDto(document: DocumentLike): VisualisationDto {
-    const raw = document.toObject({
-      flattenMaps: true,
-    }) as Omit<VisualisationDto, "_id"> & { _id?: unknown };
-
-    return parseVisualisationDto({
-      ...raw,
-      _id: String(raw._id),
-    });
-  }
 
   getById = transactional(
     async (
@@ -113,4 +85,31 @@ export class VisualisationRepository {
       );
     },
   );
+
+  private getModel(db: Mongoose): Model<VisualisationDto> {
+    const existingModel: Nullable<Model<VisualisationDto>> = db.models[
+      visualisationVariables.get("model-name")
+    ] as Nullable<Model<VisualisationDto>>;
+
+    if (existingModel) {
+      return existingModel;
+    }
+
+    return db.model<VisualisationDto>(
+      visualisationVariables.get("model-name"),
+      VisualisationDtoMongoSchema,
+      visualisationVariables.get("collection-name"),
+    );
+  }
+
+  private toDto(document: DocumentLike): VisualisationDto {
+    const raw = document.toObject({
+      flattenMaps: true,
+    }) as Omit<VisualisationDto, "_id"> & { _id?: unknown };
+
+    return parseVisualisationDto({
+      ...raw,
+      _id: String(raw._id),
+    });
+  }
 }

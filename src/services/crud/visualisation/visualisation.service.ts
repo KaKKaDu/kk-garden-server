@@ -81,38 +81,6 @@ export class VisualisationService {
     },
   );
 
-  createFromData = transactional(
-    async (
-      data: GardenDrawDataDto,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationDto>> => {
-      try {
-        const hashIdResult: SuccessDataAny<string> = this.resolveHashId(data);
-        if (!hashIdResult.success || !hashIdResult.data) {
-          throw new Error("Failed to resolve hash id");
-        }
-        const hashId: string = hashIdResult.data;
-
-        const sameVisualisationExists: SuccessDataAny<VisualisationDto> =
-          await this.getById(hashId, false, session);
-
-        if (sameVisualisationExists.success) {
-          throw new Error("Visualisation already exists");
-        }
-
-        const payload: CreateVisualisationPayload = {
-          _id: hashId,
-          data,
-          createdAt: new Date(),
-        };
-
-        return this.create(payload, session);
-      } catch (e: unknown) {
-        return handleError(e);
-      }
-    },
-  );
-
   verify(hashId: string, data: GardenDrawDataDto): SuccessDataAny {
     try {
       if (!parseVisualisationHashId(hashId)) {

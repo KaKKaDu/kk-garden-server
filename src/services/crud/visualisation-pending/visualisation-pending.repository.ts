@@ -11,7 +11,6 @@ import {
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import type { CreateVisualisationPendingPayload } from "@/services/crud/visualisation-pending/types.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
-
 import { Variables } from "@lib/variables/variables.ts";
 
 const visualisationPendingVariables = Variables.of({
@@ -32,86 +31,6 @@ export class VisualisationPendingRepository {
       false,
     );
   }
-
-  private getModel(db: Mongoose): Model<VisualisationPendingDto> {
-    const existingModel: Nullable<Model<VisualisationPendingDto>> = db.models[
-      visualisationPendingVariables.get("model-name")
-    ] as Nullable<Model<VisualisationPendingDto>>;
-
-    if (existingModel) {
-      return existingModel;
-    }
-
-    return db.model<VisualisationPendingDto>(
-      visualisationPendingVariables.get("model-name"),
-      VisualisationPendingDtoMongoSchema,
-      visualisationPendingVariables.get("collection-name"),
-    );
-  }
-
-  private toDto(document: DocumentLike): VisualisationPendingDto {
-    const raw = document.toObject({
-      flattenMaps: true,
-    }) as Omit<VisualisationPendingDto, "_id"> & { _id?: unknown };
-
-    return parseVisualisationPendingDto({
-      ...raw,
-      _id: String(raw._id),
-    });
-  }
-
-  getById = transactional(
-    async (
-      ownerId: string,
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationPendingDto>> => {
-      return this.mongoService.execute<VisualisationPendingDto>(
-        async (db: Mongoose): Promise<VisualisationPendingDto> => {
-          const model: Model<VisualisationPendingDto> = this.getModel(db);
-          const query = model.findOne({ _id: id, ownerId });
-          if (session) {
-            query.session(session);
-          }
-          const document: DocumentLike | null = await query.exec();
-
-          if (!document) {
-            throw new AppError({
-              status: 404,
-              message: "Pending visualisation not found",
-            });
-          }
-
-          return this.toDto(document);
-        },
-        "VisualisationPendingRepository.getById",
-      );
-    },
-  );
-
-  getByPendingId = transactional(
-    async (
-      ownerId: string,
-      pendingId: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationPendingDto[]>> => {
-      return this.mongoService.execute<VisualisationPendingDto[]>(
-        async (db: Mongoose): Promise<VisualisationPendingDto[]> => {
-          const model: Model<VisualisationPendingDto> = this.getModel(db);
-          const query = model.find({ ownerId, pendingId });
-          if (session) {
-            query.session(session);
-          }
-          const documents: DocumentLike[] = await query.exec();
-
-          return documents.map((document: DocumentLike) =>
-            this.toDto(document),
-          );
-        },
-        "VisualisationPendingRepository.getByPendingId",
-      );
-    },
-  );
 
   getByPendingIdAndVisualisationId = transactional(
     async (
@@ -231,38 +150,30 @@ export class VisualisationPendingRepository {
     },
   );
 
-  deleteByOwnerId = transactional(
-    async (
-      ownerId: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationPendingDto[]>> => {
-      return this.mongoService.execute<VisualisationPendingDto[]>(
-        async (db: Mongoose): Promise<VisualisationPendingDto[]> => {
-          const model: Model<VisualisationPendingDto> = this.getModel(db);
-          const findQuery = model.find({ ownerId });
-          if (session) {
-            findQuery.session(session);
-          }
-          const documents: DocumentLike[] = await findQuery.exec();
-          const mapped: VisualisationPendingDto[] = documents.map(
-            (document: DocumentLike): VisualisationPendingDto =>
-              this.toDto(document),
-          );
+  private getModel(db: Mongoose): Model<VisualisationPendingDto> {
+    const existingModel: Nullable<Model<VisualisationPendingDto>> = db.models[
+      visualisationPendingVariables.get("model-name")
+    ] as Nullable<Model<VisualisationPendingDto>>;
 
-          if (mapped.length === 0) {
-            return mapped;
-          }
+    if (existingModel) {
+      return existingModel;
+    }
 
-          const deleteQuery = model.deleteMany({ ownerId });
-          if (session) {
-            deleteQuery.session(session);
-          }
-          await deleteQuery.exec();
+    return db.model<VisualisationPendingDto>(
+      visualisationPendingVariables.get("model-name"),
+      VisualisationPendingDtoMongoSchema,
+      visualisationPendingVariables.get("collection-name"),
+    );
+  }
 
-          return mapped;
-        },
-        "VisualisationPendingRepository.deleteByOwnerId",
-      );
-    },
-  );
+  private toDto(document: DocumentLike): VisualisationPendingDto {
+    const raw = document.toObject({
+      flattenMaps: true,
+    }) as Omit<VisualisationPendingDto, "_id"> & { _id?: unknown };
+
+    return parseVisualisationPendingDto({
+      ...raw,
+      _id: String(raw._id),
+    });
+  }
 }

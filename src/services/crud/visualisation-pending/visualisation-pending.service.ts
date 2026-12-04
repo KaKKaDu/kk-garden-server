@@ -26,26 +26,6 @@ export class VisualisationPendingService {
     return this.repository.initialize();
   }
 
-  getById = transactional(
-    async (
-      ownerId: string,
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationPendingDto>> => {
-      return this.repository.getById(ownerId, id, session);
-    },
-  );
-
-  getByPendingId = transactional(
-    async (
-      ownerId: string,
-      pendingId: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationPendingDto[]>> => {
-      return this.repository.getByPendingId(ownerId, pendingId, session);
-    },
-  );
-
   create = transactional(
     async (
       payload: CreateVisualisationPendingPayload,
@@ -110,15 +90,6 @@ export class VisualisationPendingService {
       session: Nullable<ClientSession>,
     ): Promise<SuccessDataAny<VisualisationPendingDto[]>> => {
       return this.repository.deleteByPendingId(ownerId, pendingId, session);
-    },
-  );
-
-  deleteByOwnerId = transactional(
-    async (
-      ownerId: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<VisualisationPendingDto[]>> => {
-      return this.repository.deleteByOwnerId(ownerId, session);
     },
   );
 
