@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { ClientSession, Mongoose } from "mongoose";
-import { type SuccessDataAny } from "@kk-garden/shared/errors";
+import type { SuccessDataAny } from "@kk-garden/shared/errors";
 import type {
   Nullable,
   Ownership,
@@ -98,52 +98,6 @@ export class AccountDeletionRepository {
         };
       },
       "AccountDeletionRepository.getCascadeRecords",
-    );
-  }
-
-  deleteGardenRecords(
-    userId: string,
-    records: AccountDeletionCascadeRecords,
-    session: ClientSession,
-  ): Promise<SuccessDataAny<{ deleted: true }>> {
-    return this.mongoService.execute(
-      async (connection: Mongoose): Promise<{ deleted: true }> => {
-        const db = getConfiguredMongoDatabase(connection);
-        await db.collection("ownerships").deleteMany({ userId }, { session });
-        if (records.signatureIds.length) {
-          await db
-            .collection<{ _id: string; visualisationId: string }>("signatures")
-            .deleteMany({ _id: { $in: records.signatureIds } }, { session });
-        }
-        if (records.visualisationIds.length) {
-          await db
-            .collection<{ _id: string }>("visualisations")
-            .deleteMany(
-              { _id: { $in: records.visualisationIds } },
-              { session },
-            );
-        }
-        await db
-          .collection("visualisations_pending")
-          .deleteMany({ ownerId: userId }, { session });
-        return { deleted: true };
-      },
-      "AccountDeletionRepository.deleteGardenRecords",
-    );
-  }
-
-  deleteProfile(
-    userId: string,
-    session: ClientSession,
-  ): Promise<SuccessDataAny<{ deleted: true }>> {
-    return this.mongoService.execute(
-      async (connection: Mongoose): Promise<{ deleted: true }> => {
-        await getConfiguredMongoDatabase(connection)
-          .collection<{ _id: string }>("profiles")
-          .deleteOne({ _id: userId }, { session });
-        return { deleted: true };
-      },
-      "AccountDeletionRepository.deleteProfile",
     );
   }
 

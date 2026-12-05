@@ -9,6 +9,7 @@ import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import type { AccountDeletionRepository } from "@/services/account-deletion/account-deletion.repository.ts";
 import type {
   AccountDeletionCascadeRecords,
+  AccountDeletionRecordRepositories,
   AccountDeletionSnapshot,
   AccountDeletionUserDocument,
 } from "@/services/account-deletion/types.ts";
@@ -28,6 +29,7 @@ export class AccountDeletionService {
     private readonly profileLookup: ProfileLookupService,
     private readonly gardenSharingRepository: GardenSharingRepository,
     private readonly gardenPaymentRepository: GardenPaymentRepository,
+    private readonly records: AccountDeletionRecordRepositories,
   ) {}
 
   async deleteAccount(userId: string): Promise<SuccessDataAny<DeletionResult>> {
@@ -83,14 +85,7 @@ export class AccountDeletionService {
                     await this.repository.getCascadeRecords(userId, session),
                     "Account records could not be loaded",
                   );
-                requireData(
-                  await this.repository.deleteGardenRecords(
-                    userId,
-                    cascadeRecords,
-                    session,
-                  ),
-                  "Garden records could not be deleted",
-                );
+                await this.deleteGardenRecords(userId, cascadeRecords, session);
                 requireData(
                   await this.gardenPaymentRepository.deleteOrUnlinkForAccount(
                     userId,
@@ -100,7 +95,7 @@ export class AccountDeletionService {
                 );
                 await this.purgeSharingForUser(userId, session);
                 requireData(
-                  await this.repository.deleteProfile(userId, session),
+                  await this.records.profiles.deleteById(userId, session),
                   "Profile could not be deleted",
                 );
 
@@ -148,6 +143,40 @@ export class AccountDeletionService {
         ],
       };
     }
+  }
+
+  private async deleteGardenRecords(
+    userId: string,
+    records: AccountDeletionCascadeRecords,
+    session: ClientSession,
+  ): Promise<void> {
+    const failure = "Garden records could not be deleted";
+    requireData(
+      await this.records.ownerships.deleteByUserId(userId, session),
+      failure,
+    );
+    if (records.signatureIds.length) {
+      requireData(
+        await this.records.signatures.deleteByIds(
+          records.signatureIds,
+          session,
+        ),
+        failure,
+      );
+    }
+    if (records.visualisationIds.length) {
+      requireData(
+        await this.records.visualisations.deleteByIds(
+          records.visualisationIds,
+          session,
+        ),
+        failure,
+      );
+    }
+    requireData(
+      await this.records.pendingVisualisations.deleteByOwnerId(userId, session),
+      failure,
+    );
   }
 
   private async purgeSharingForUser(

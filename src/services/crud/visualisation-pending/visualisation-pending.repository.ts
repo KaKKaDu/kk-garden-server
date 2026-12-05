@@ -9,6 +9,7 @@ import {
   VisualisationPendingDtoMongoSchema,
 } from "@/schemas/models/index.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
+import { getConfiguredMongoDatabase } from "@/services/mongo/mongo.repository.ts";
 import type { CreateVisualisationPendingPayload } from "@/services/crud/visualisation-pending/types.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
 import { Variables } from "@lib/variables/variables.ts";
@@ -149,6 +150,21 @@ export class VisualisationPendingRepository {
       );
     },
   );
+
+  deleteByOwnerId(
+    ownerId: string,
+    session: ClientSession,
+  ): Promise<SuccessDataAny<{ deleted: true }>> {
+    return this.mongoService.execute(
+      async (connection: Mongoose): Promise<{ deleted: true }> => {
+        await getConfiguredMongoDatabase(connection)
+          .collection(visualisationPendingVariables.get("collection-name"))
+          .deleteMany({ ownerId }, { session });
+        return { deleted: true };
+      },
+      "VisualisationPendingRepository.deleteByOwnerId",
+    );
+  }
 
   private getModel(db: Mongoose): Model<VisualisationPendingDto> {
     const existingModel: Nullable<Model<VisualisationPendingDto>> = db.models[

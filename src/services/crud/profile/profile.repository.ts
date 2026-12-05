@@ -9,6 +9,7 @@ import type { Nullable, Profile } from "@kk-garden/shared/types";
 import type { ClientSession, Model, Mongoose, UpdateQuery } from "mongoose";
 import { parseProfile, ProfileMongoSchema } from "@/schemas/models/index.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
+import { getConfiguredMongoDatabase } from "@/services/mongo/mongo.repository.ts";
 import type {
   ProfileAvatarReferenceChange,
   ProfileLookup,
@@ -187,6 +188,21 @@ export class ProfileRepository {
       );
     },
   );
+
+  deleteById(
+    userId: string,
+    session: ClientSession,
+  ): Promise<SuccessDataAny<{ deleted: true }>> {
+    return this.mongoService.execute(
+      async (connection: Mongoose): Promise<{ deleted: true }> => {
+        await getConfiguredMongoDatabase(connection)
+          .collection<{ _id: string }>(profileVariables.get("collection-name"))
+          .deleteOne({ _id: userId }, { session });
+        return { deleted: true };
+      },
+      "ProfileRepository.deleteById",
+    );
+  }
 
   private getModel(db: Mongoose): Model<Profile> {
     const existingModel: Nullable<Model<Profile>> = db.models[

@@ -6,6 +6,11 @@ import { getAvatarCleanupService } from "@/services/avatar/avatar-cleanup/index.
 import { getProfileLookupService } from "@/services/crud/profile-lookup/index.ts";
 import { getGardenSharingRepository } from "@/services/transactions/garden-sharing/index.ts";
 import { getGardenPaymentRepository } from "@/services/crud/garden-payment/index.ts";
+import { OwnershipRepository } from "@/services/crud/ownership/ownership.repository.ts";
+import { ProfileRepository } from "@/services/crud/profile/profile.repository.ts";
+import { SignatureRepository } from "@/services/crud/signature/signature.repository.ts";
+import { VisualisationRepository } from "@/services/crud/visualisation/visualisation.repository.ts";
+import { VisualisationPendingRepository } from "@/services/crud/visualisation-pending/visualisation-pending.repository.ts";
 
 const mongoService = getMongoService();
 const repository = new AccountDeletionRepository(mongoService);
@@ -18,6 +23,13 @@ const deletionServiceSingleton = new AccountDeletionService(
   getProfileLookupService(),
   getGardenSharingRepository(),
   getGardenPaymentRepository(),
+  {
+    ownerships: new OwnershipRepository(mongoService),
+    signatures: new SignatureRepository(mongoService),
+    visualisations: new VisualisationRepository(mongoService),
+    pendingVisualisations: new VisualisationPendingRepository(mongoService),
+    profiles: new ProfileRepository(mongoService),
+  },
 );
 
 export const getAccountDeletionService = (): AccountDeletionService =>

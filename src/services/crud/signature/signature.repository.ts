@@ -6,6 +6,7 @@ import {
   parseSignature,
 } from "@/schemas/models/index.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
+import { getConfiguredMongoDatabase } from "@/services/mongo/mongo.repository.ts";
 import type { CreateSignaturePayload } from "@/services/crud/signature/types.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
 import { Variables } from "@lib/variables/variables.ts";
@@ -89,6 +90,23 @@ export class SignatureRepository {
       );
     },
   );
+
+  deleteByIds(
+    ids: string[],
+    session: ClientSession,
+  ): Promise<SuccessDataAny<{ deleted: true }>> {
+    return this.mongoService.execute(
+      async (connection: Mongoose): Promise<{ deleted: true }> => {
+        await getConfiguredMongoDatabase(connection)
+          .collection<{ _id: string; visualisationId: string }>(
+            signatureVariables.get("collection-name"),
+          )
+          .deleteMany({ _id: { $in: ids } }, { session });
+        return { deleted: true };
+      },
+      "SignatureRepository.deleteByIds",
+    );
+  }
 
   private getModel(db: Mongoose): Model<Signature> {
     const existingModel: Nullable<Model<Signature>> = db.models[

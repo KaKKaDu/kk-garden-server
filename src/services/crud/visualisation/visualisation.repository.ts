@@ -6,6 +6,7 @@ import {
   parseVisualisationDto,
 } from "@/schemas/models/index.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
+import { getConfiguredMongoDatabase } from "@/services/mongo/mongo.repository.ts";
 import type { CreateVisualisationPayload } from "@/services/crud/visualisation/types.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
 import { Variables } from "@lib/variables/variables.ts";
@@ -85,6 +86,23 @@ export class VisualisationRepository {
       );
     },
   );
+
+  deleteByIds(
+    ids: string[],
+    session: ClientSession,
+  ): Promise<SuccessDataAny<{ deleted: true }>> {
+    return this.mongoService.execute(
+      async (connection: Mongoose): Promise<{ deleted: true }> => {
+        await getConfiguredMongoDatabase(connection)
+          .collection<{ _id: string }>(
+            visualisationVariables.get("collection-name"),
+          )
+          .deleteMany({ _id: { $in: ids } }, { session });
+        return { deleted: true };
+      },
+      "VisualisationRepository.deleteByIds",
+    );
+  }
 
   private getModel(db: Mongoose): Model<VisualisationDto> {
     const existingModel: Nullable<Model<VisualisationDto>> = db.models[
