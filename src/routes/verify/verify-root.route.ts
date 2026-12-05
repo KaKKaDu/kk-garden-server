@@ -2,7 +2,6 @@ import type { RouteFactory } from "@/types/route.types.ts";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import {
-  VerifyRootRequestSchema,
   type VerifyRootResponse,
   VerifyRootResponseSchema,
   ErrorSchema,
@@ -22,7 +21,6 @@ export const verifyRootRoute: RouteFactory = (
     "/",
     {
       schema: {
-        body: VerifyRootRequestSchema,
         response: {
           200: VerifyRootResponseSchema,
           "4xx": ErrorSchema,
@@ -37,12 +35,6 @@ export const verifyRootRoute: RouteFactory = (
           throw new AppError({
             status: 401,
             message: "Authentication required",
-          });
-        }
-        if (request.body.userId !== userId) {
-          throw new AppError({
-            status: 403,
-            message: "Only your own ownership can be verified",
           });
         }
 

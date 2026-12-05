@@ -36,8 +36,7 @@ verified only when all seven pass.
 
 All records are read in one transaction, so they come from the same moment.
 
-The check is only for the signed-in user. The route takes the user from the session. The request body still carries a
-`userId` because the shared request schema requires it, and any ID other than the signed-in user's own gets 403.
+The check is only for the signed-in user. The request has no body: the route takes the user from the session.
 
 ## Why it was done this way
 
@@ -59,4 +58,3 @@ went wrong. Seven separate checks show which record was changed or lost.
 ## Limits
 
 - The check shows that a record was changed, but not when or by whom.
-- The `userId` field in the request is no longer needed; it can be dropped at the next shared release.
