@@ -15,9 +15,9 @@ import type { AccountDeletionTombstoneService } from "@/services/account-deletio
 import type { GardenSharingRepository } from "@/services/crud/garden-sharing/garden-sharing.repository.ts";
 import type { UserService } from "@/services/crud/user/user.service.ts";
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
+import type { RequestActor } from "@/services/crud/garden-sharing/types.ts";
 import { requireData } from "@/utils/require-data.ts";
-
-type RequestActor = "requesterId" | "ownerId";
+import { runInTransaction } from "@/utils/run-in-transaction.ts";
 
 export class GardenSharingTransactionService {
   constructor(
@@ -218,26 +218,14 @@ export class GardenSharingTransactionService {
     context: string,
     operation: (session: ClientSession) => Promise<T>,
   ): Promise<SuccessDataAny<T>> {
-    return this.mongoService.execute(async (db: Mongoose): Promise<T> => {
-      const session: ClientSession = await db.startSession();
-      try {
-        const transactionResult: SuccessDataAny<T> =
-          await session.withTransaction(
-            async (): Promise<SuccessDataAny<T>> => ({
-              success: true,
-              data: await operation(session),
-            }),
-          );
-        if (!transactionResult.success || !transactionResult.data) {
-          throw new AppError({
-            status: 503,
-            message: "Garden sharing transaction did not complete",
-          });
-        }
-        return transactionResult.data;
-      } finally {
-        await session.endSession();
-      }
-    }, context);
+    return this.mongoService.execute(
+      (db: Mongoose): Promise<T> =>
+        runInTransaction(
+          db,
+          "Garden sharing transaction did not complete",
+          operation,
+        ),
+      context,
+    );
   }
 }

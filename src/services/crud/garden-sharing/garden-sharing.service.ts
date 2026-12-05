@@ -30,6 +30,7 @@ import type { UserService } from "@/services/crud/user/user.service.ts";
 import type { VisualisationService } from "@/services/crud/visualisation/visualisation.service.ts";
 import { captureSuccessData } from "@/utils/capture-success-data.ts";
 import { requireData } from "@/utils/require-data.ts";
+import type { GardenShareListItemSource } from "@/services/crud/garden-sharing/types.ts";
 import { GardenGenerator } from "@lib/generations/generate/generate-garden.ts";
 
 export class GardenSharingService {
@@ -141,33 +142,18 @@ export class GardenSharingService {
           ),
           "Garden sharing requests could not be loaded",
         );
-        const entries = await Promise.all(
-          page.items.map(
-            async (request): Promise<GardenShareListEntry | null> => {
-              const peerId: string =
-                query.direction === "incoming"
-                  ? request.requesterId
-                  : request.ownerId;
-              const card = await this.getCardOrNull(peerId);
-              return card
-                ? {
-                    id: request._id,
-                    displayName: card.displayName,
-                    avatar: card.avatar,
-                    createdAt: request.createdAt,
-                  }
-                : null;
-            },
-          ),
+        return this.toListResponse(
+          page,
+          query,
+          (request: GardenShareRequest): GardenShareListItemSource => ({
+            id: request._id,
+            peerId:
+              query.direction === "incoming"
+                ? request.requesterId
+                : request.ownerId,
+            createdAt: request.createdAt,
+          }),
         );
-        return {
-          items: entries.filter(
-            (entry): entry is GardenShareListEntry => entry !== null,
-          ),
-          page: query.page,
-          pageSize: query.pageSize,
-          hasNextPage: page.hasNextPage,
-        };
       },
     );
   }
@@ -219,31 +205,16 @@ export class GardenSharingService {
           ),
           "Garden access list could not be loaded",
         );
-        const entries = await Promise.all(
-          page.items.map(
-            async (grant): Promise<GardenShareListEntry | null> => {
-              const peerId: string =
-                query.direction === "incoming" ? grant.ownerId : grant.viewerId;
-              const card = await this.getCardOrNull(peerId);
-              return card
-                ? {
-                    id: grant._id,
-                    displayName: card.displayName,
-                    avatar: card.avatar,
-                    createdAt: grant.grantedAt,
-                  }
-                : null;
-            },
-          ),
+        return this.toListResponse(
+          page,
+          query,
+          (grant: GardenShareGrant): GardenShareListItemSource => ({
+            id: grant._id,
+            peerId:
+              query.direction === "incoming" ? grant.ownerId : grant.viewerId,
+            createdAt: grant.grantedAt,
+          }),
         );
-        return {
-          items: entries.filter(
-            (entry): entry is GardenShareListEntry => entry !== null,
-          ),
-          page: query.page,
-          pageSize: query.pageSize,
-          hasNextPage: page.hasNextPage,
-        };
       },
     );
   }
@@ -262,21 +233,7 @@ export class GardenSharingService {
       "GardenSharingService.getGardenForOwner",
       async (): Promise<VisualisationDto> => {
         await this.assertActive(ownerId, "forbidden");
-        const ownership: Ownership = requireData(
-          await this.ownershipService.getByUserId.direct(ownerId),
-          "Garden not found",
-        );
-        const signature: Signature = requireData(
-          await this.signatureService.getById.direct(ownership.signatureId),
-          "Garden not found",
-        );
-        return requireData(
-          await this.visualisationService.getById.direct(
-            signature.visualisationId,
-            false,
-          ),
-          "Garden not found",
-        );
+        return this.getGardenByOwnerId(ownerId);
       },
     );
   }
@@ -325,20 +282,8 @@ export class GardenSharingService {
   private async getGardenViewForGrant(
     grant: GardenShareGrant,
   ): Promise<GardenViewResponse> {
-    const ownership: Ownership = requireData(
-      await this.ownershipService.getByUserId.direct(grant.ownerId),
-      "Garden not found",
-    );
-    const signature: Signature = requireData(
-      await this.signatureService.getById.direct(ownership.signatureId),
-      "Garden not found",
-    );
-    const garden: VisualisationDto = requireData(
-      await this.visualisationService.getById.direct(
-        signature.visualisationId,
-        false,
-      ),
-      "Garden not found",
+    const garden: VisualisationDto = await this.getGardenByOwnerId(
+      grant.ownerId,
     );
     const profile: GardenProfileResponse = requireData(
       await this.profileService.getGardenViewProfile(grant.ownerId),
@@ -392,5 +337,52 @@ export class GardenSharingService {
         : (result.errors[0]?.message ??
           "Relationship profile card is unavailable"),
     });
+  }
+
+  private async getGardenByOwnerId(ownerId: string): Promise<VisualisationDto> {
+    const ownership: Ownership = requireData(
+      await this.ownershipService.getByUserId.direct(ownerId),
+      "Garden not found",
+    );
+    const signature: Signature = requireData(
+      await this.signatureService.getById.direct(ownership.signatureId),
+      "Garden not found",
+    );
+    return requireData(
+      await this.visualisationService.getById.direct(
+        signature.visualisationId,
+        false,
+      ),
+      "Garden not found",
+    );
+  }
+
+  private async toListResponse<T>(
+    page: { items: T[]; hasNextPage: boolean },
+    query: GardenShareListQuery,
+    describe: (item: T) => GardenShareListItemSource,
+  ): Promise<GardenShareListResponse> {
+    const entries = await Promise.all(
+      page.items.map(async (item: T): Promise<GardenShareListEntry | null> => {
+        const { id, peerId, createdAt } = describe(item);
+        const card = await this.getCardOrNull(peerId);
+        return card
+          ? {
+              id,
+              displayName: card.displayName,
+              avatar: card.avatar,
+              createdAt,
+            }
+          : null;
+      }),
+    );
+    return {
+      items: entries.filter(
+        (entry): entry is GardenShareListEntry => entry !== null,
+      ),
+      page: query.page,
+      pageSize: query.pageSize,
+      hasNextPage: page.hasNextPage,
+    };
   }
 }

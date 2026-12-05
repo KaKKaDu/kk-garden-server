@@ -5,7 +5,6 @@ import type {
   GardenShareRequest,
   Nullable,
 } from "@kk-garden/shared/types";
-import { MongoServerError } from "mongodb";
 import type { ClientSession, Model, Mongoose } from "mongoose";
 import {
   GardenShareGrantMongoSchema,
@@ -16,8 +15,8 @@ import {
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
 import { Variables } from "@lib/variables/variables.ts";
-
-type RequestActor = "requesterId" | "ownerId";
+import type { RequestActor } from "@/services/crud/garden-sharing/types.ts";
+import { toConflictError } from "@/utils/to-conflict-error.ts";
 
 const sharingVariables = Variables.of({
   "request-model-name": "GardenShareRequest",
@@ -28,48 +27,6 @@ const sharingVariables = Variables.of({
 
 export class GardenSharingRepository {
   constructor(private readonly mongoService: MongoService) {}
-
-  private getRequestModel(db: Mongoose): Model<GardenShareRequest> {
-    const existing: Nullable<Model<GardenShareRequest>> = db.models[
-      sharingVariables.get("request-model-name")
-    ] as Nullable<Model<GardenShareRequest>>;
-    return (
-      existing ??
-      db.model<GardenShareRequest>(
-        sharingVariables.get("request-model-name"),
-        GardenShareRequestMongoSchema,
-        sharingVariables.get("request-collection-name"),
-      )
-    );
-  }
-
-  private getGrantModel(db: Mongoose): Model<GardenShareGrant> {
-    const existing: Nullable<Model<GardenShareGrant>> = db.models[
-      sharingVariables.get("grant-model-name")
-    ] as Nullable<Model<GardenShareGrant>>;
-    return (
-      existing ??
-      db.model<GardenShareGrant>(
-        sharingVariables.get("grant-model-name"),
-        GardenShareGrantMongoSchema,
-        sharingVariables.get("grant-collection-name"),
-      )
-    );
-  }
-
-  private toRequest(document: DocumentLike): GardenShareRequest {
-    const raw = document.toObject({
-      flattenMaps: true,
-    }) as Omit<GardenShareRequest, "_id"> & { _id?: unknown };
-    return parseGardenShareRequest({ ...raw, _id: String(raw._id) });
-  }
-
-  private toGrant(document: DocumentLike): GardenShareGrant {
-    const raw = document.toObject({
-      flattenMaps: true,
-    }) as Omit<GardenShareGrant, "_id"> & { _id?: unknown };
-    return parseGardenShareGrant({ ...raw, _id: String(raw._id) });
-  }
 
   initialize(): Promise<SuccessDataAny<{ ready: true }>> {
     return this.mongoService.execute(
@@ -98,13 +55,10 @@ export class GardenSharingRepository {
             ).save(session ? { session } : undefined);
             return this.toRequest(document);
           } catch (error: unknown) {
-            if (error instanceof MongoServerError && error.code === 11000) {
-              throw new AppError({
-                status: 409,
-                message: "A pending sharing request already exists",
-              });
-            }
-            throw error;
+            throw toConflictError(
+              error,
+              "A pending sharing request already exists",
+            );
           }
         },
         "GardenSharingRepository.createRequest",
@@ -235,13 +189,7 @@ export class GardenSharingRepository {
             ).save(session ? { session } : undefined);
             return this.toGrant(document);
           } catch (error: unknown) {
-            if (error instanceof MongoServerError && error.code === 11000) {
-              throw new AppError({
-                status: 409,
-                message: "Garden access already exists",
-              });
-            }
-            throw error;
+            throw toConflictError(error, "Garden access already exists");
           }
         },
         "GardenSharingRepository.createGrant",
@@ -385,4 +333,46 @@ export class GardenSharingRepository {
       );
     },
   );
+
+  private getRequestModel(db: Mongoose): Model<GardenShareRequest> {
+    const existing: Nullable<Model<GardenShareRequest>> = db.models[
+      sharingVariables.get("request-model-name")
+    ] as Nullable<Model<GardenShareRequest>>;
+    return (
+      existing ??
+      db.model<GardenShareRequest>(
+        sharingVariables.get("request-model-name"),
+        GardenShareRequestMongoSchema,
+        sharingVariables.get("request-collection-name"),
+      )
+    );
+  }
+
+  private getGrantModel(db: Mongoose): Model<GardenShareGrant> {
+    const existing: Nullable<Model<GardenShareGrant>> = db.models[
+      sharingVariables.get("grant-model-name")
+    ] as Nullable<Model<GardenShareGrant>>;
+    return (
+      existing ??
+      db.model<GardenShareGrant>(
+        sharingVariables.get("grant-model-name"),
+        GardenShareGrantMongoSchema,
+        sharingVariables.get("grant-collection-name"),
+      )
+    );
+  }
+
+  private toRequest(document: DocumentLike): GardenShareRequest {
+    const raw = document.toObject({
+      flattenMaps: true,
+    }) as Omit<GardenShareRequest, "_id"> & { _id?: unknown };
+    return parseGardenShareRequest({ ...raw, _id: String(raw._id) });
+  }
+
+  private toGrant(document: DocumentLike): GardenShareGrant {
+    const raw = document.toObject({
+      flattenMaps: true,
+    }) as Omit<GardenShareGrant, "_id"> & { _id?: unknown };
+    return parseGardenShareGrant({ ...raw, _id: String(raw._id) });
+  }
 }
