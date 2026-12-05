@@ -21,15 +21,6 @@ export class OwnershipService {
     private readonly ownershipCryptoService: CryptoService<Ownership>,
   ) {}
 
-  getById = transactional(
-    async (
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<Ownership>> => {
-      return this.repository.getById(id, session);
-    },
-  );
-
   getByUserId = transactional(
     async (
       userId: string,

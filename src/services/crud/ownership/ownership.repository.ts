@@ -8,7 +8,6 @@ import {
 import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import type { CreateOwnershipPayload } from "@/services/crud/ownership/types.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
-
 import { Variables } from "@lib/variables/variables.ts";
 
 const ownershipVariables = Variables.of({
@@ -18,58 +17,6 @@ const ownershipVariables = Variables.of({
 
 export class OwnershipRepository {
   constructor(private readonly mongoService: MongoService) {}
-
-  private getModel(db: Mongoose): Model<Ownership> {
-    const existingModel: Nullable<Model<Ownership>> = db.models[
-      ownershipVariables.get("model-name")
-    ] as Nullable<Model<Ownership>>;
-
-    if (existingModel) {
-      return existingModel;
-    }
-
-    return db.model<Ownership>(
-      ownershipVariables.get("model-name"),
-      OwnershipMongoSchema,
-      ownershipVariables.get("collection-name"),
-    );
-  }
-
-  private toDto(document: DocumentLike): Ownership {
-    const raw = document.toObject({
-      flattenMaps: true,
-    }) as Omit<Ownership, "_id"> & { _id?: unknown };
-
-    return parseOwnership({
-      ...raw,
-      _id: String(raw._id),
-    });
-  }
-
-  getById = transactional(
-    async (
-      id: string,
-      session: Nullable<ClientSession>,
-    ): Promise<SuccessDataAny<Ownership>> => {
-      return this.mongoService.execute<Ownership>(
-        async (db: Mongoose): Promise<Ownership> => {
-          const model: Model<Ownership> = this.getModel(db);
-          const query = model.findById(id);
-          if (session) {
-            query.session(session);
-          }
-          const document: DocumentLike | null = await query.exec();
-
-          if (!document) {
-            throw new Error(`Ownership with id ${id} was not found`);
-          }
-
-          return this.toDto(document);
-        },
-        "OwnershipRepository.getById",
-      );
-    },
-  );
 
   getByUserId = transactional(
     async (
@@ -160,4 +107,31 @@ export class OwnershipRepository {
       );
     },
   );
+
+  private getModel(db: Mongoose): Model<Ownership> {
+    const existingModel: Nullable<Model<Ownership>> = db.models[
+      ownershipVariables.get("model-name")
+    ] as Nullable<Model<Ownership>>;
+
+    if (existingModel) {
+      return existingModel;
+    }
+
+    return db.model<Ownership>(
+      ownershipVariables.get("model-name"),
+      OwnershipMongoSchema,
+      ownershipVariables.get("collection-name"),
+    );
+  }
+
+  private toDto(document: DocumentLike): Ownership {
+    const raw = document.toObject({
+      flattenMaps: true,
+    }) as Omit<Ownership, "_id"> & { _id?: unknown };
+
+    return parseOwnership({
+      ...raw,
+      _id: String(raw._id),
+    });
+  }
 }
