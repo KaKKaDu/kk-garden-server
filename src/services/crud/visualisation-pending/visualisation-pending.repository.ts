@@ -4,6 +4,7 @@ import type {
   VisualisationPendingDto,
 } from "@kk-garden/shared/types";
 import type { ClientSession, Model, Mongoose } from "mongoose";
+import { RateLimiterMongo } from "rate-limiter-flexible";
 import {
   parseVisualisationPendingDto,
   VisualisationPendingDtoMongoSchema,
@@ -12,25 +13,53 @@ import type { MongoService } from "@/services/mongo/mongo.service.ts";
 import { getConfiguredMongoDatabase } from "@/services/mongo/mongo.repository.ts";
 import type { CreateVisualisationPendingPayload } from "@/services/crud/visualisation-pending/types.ts";
 import { transactional, type DocumentLike } from "@/types/mongo.types.ts";
+import { consumeRateLimit } from "@/utils/consume-rate-limit.ts";
 import { Variables } from "@lib/variables/variables.ts";
 
 const visualisationPendingVariables = Variables.of({
   "model-name": "VisualisationPendingDto",
   "collection-name": "visualisations_pending",
+  "rate-collection-name": "garden_generation_limits",
+  "rate-key-prefix": "garden-generation",
+  "rate-points": 10,
+  "rate-duration-seconds": 60,
 } as const);
 
 export class VisualisationPendingRepository {
+  private generationLimiter?: RateLimiterMongo;
+
   constructor(private readonly mongoService: MongoService) {}
 
   initialize(): Promise<SuccessDataAny<{ ready: true }>> {
     return this.mongoService.execute(
       async (db: Mongoose): Promise<{ ready: true }> => {
         await this.getModel(db).createIndexes();
+        this.generationLimiter = new RateLimiterMongo({
+          storeClient: getConfiguredMongoDatabase(db),
+          tableName: visualisationPendingVariables.get("rate-collection-name"),
+          keyPrefix: visualisationPendingVariables.get("rate-key-prefix"),
+          points: visualisationPendingVariables.get("rate-points"),
+          duration: visualisationPendingVariables.get("rate-duration-seconds"),
+          disableIndexesCreation: true,
+        });
+        await this.generationLimiter.createIndexes();
         return { ready: true };
       },
       "VisualisationPendingRepository.initialize",
       false,
     );
+  }
+
+  consumeGenerationLimit(
+    ownerId: string,
+  ): Promise<SuccessDataAny<{ consumed: true }>> {
+    return this.mongoService.execute(async (): Promise<{ consumed: true }> => {
+      return consumeRateLimit(this.generationLimiter, ownerId, {
+        notReady: "Garden generation is not ready",
+        limitReached: "Too many new gardens requested; try again in a minute",
+        unavailable: "Garden generation rate limiter is unavailable",
+      });
+    }, "VisualisationPendingRepository.consumeGenerationLimit");
   }
 
   getByPendingIdAndVisualisationId = transactional(

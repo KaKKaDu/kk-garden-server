@@ -26,6 +26,12 @@ export class VisualisationPendingService {
     return this.repository.initialize();
   }
 
+  consumeGenerationLimit(
+    ownerId: string,
+  ): Promise<SuccessDataAny<{ consumed: true }>> {
+    return this.repository.consumeGenerationLimit(ownerId);
+  }
+
   create = transactional(
     async (
       payload: CreateVisualisationPendingPayload,

@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { getPendingVisualisationCreationService } from "@/services/transactions/pending-visualisation-creation/index.ts";
 import type { SuccessDataAny } from "@kk-garden/shared/errors";
 import { AppError } from "@kk-garden/shared/errors";
+import { getVisualisationPendingService } from "@/services/crud/visualisation-pending/index.ts";
 
 export const generateRootRoute: RouteFactory = (
   fastify: FastifyInstance,
@@ -45,6 +46,16 @@ export const generateRootRoute: RouteFactory = (
             message: "Authentication required",
           });
         }
+        const generationLimit: SuccessDataAny<{ consumed: true }> =
+          await getVisualisationPendingService().consumeGenerationLimit(
+            ownerId,
+          );
+        if (!generationLimit.success) {
+          const err: ErrorResponse = HandleRouteError.success(generationLimit);
+          reply.status(err.statusCode).send(err);
+          return;
+        }
+
         const { count = 3, pendingId } = request.query;
         const resolvedPendingId: string = pendingId
           ? String(pendingId)

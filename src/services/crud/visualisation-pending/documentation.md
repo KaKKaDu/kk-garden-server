@@ -23,7 +23,8 @@ the user decides, and saves only the chosen one.
 
 ## How it works
 
-1. The client asks for gardens. One request can return 1 to 10 of them, and 3 by default.
+1. The client asks for gardens. One request can return 1 to 10 of them, and 3 by default. Each user can send at most
+   10 such requests a minute; the next one gets 429.
 2. The server generates them and saves them as pending, in one transaction. Together they form a group with a common
    ID. If the user asks for more, the new gardens join the same group.
 3. Each garden's ID is the hash of its content, so the same garden can't appear twice in a group.
@@ -35,13 +36,14 @@ Pending gardens that nobody chooses are deleted automatically after 72 hours.
 
 ## Why it was done this way
 
-| Decision                                        | Reason                                                                                     |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| The choice is kept on the server                | The client sends only the ID of the chosen garden, so it can't send a garden it made up.   |
-| Pending and final gardens are stored separately | Most generated gardens are never chosen, and they shouldn't mix with the ones people own.  |
-| The database deletes old pending gardens itself | If the user closes the page, nothing has to be cleaned up by hand.                         |
-| A group belongs to one user                     | Nobody can choose or cancel someone else's gardens, even if they know the ID of the group. |
-| The hash is checked again before saving         | A garden that was changed in the database can't become someone's garden.                   |
+| Decision                                        | Reason                                                                                              |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| The choice is kept on the server                | The client sends only the ID of the chosen garden, so it can't send a garden it made up.            |
+| Pending and final gardens are stored separately | Most generated gardens are never chosen, and they shouldn't mix with the ones people own.           |
+| The database deletes old pending gardens itself | If the user closes the page, nothing has to be cleaned up by hand.                                  |
+| A group belongs to one user                     | Nobody can choose or cancel someone else's gardens, even if they know the ID of the group.          |
+| The hash is checked again before saving         | A garden that was changed in the database can't become someone's garden.                            |
+| 10 generation requests a minute per user        | Each garden costs about 5 ms and 82 KB for 72 hours, so a script could otherwise fill the database. |
 
 ## Connections
 
@@ -50,4 +52,4 @@ Pending gardens that nobody chooses are deleted automatically after 72 hours.
 
 ## Limits
 
-- The server doesn't limit how many times a user can ask for new gardens.
+- The limit counts requests, not gardens, so one user can still create up to 100 pending gardens a minute.
