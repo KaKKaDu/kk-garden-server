@@ -36,6 +36,9 @@ verified only when all seven pass.
 
 All records are read in one transaction, so they come from the same moment.
 
+The check is only for the signed-in user. The route takes the user from the session. The request body still carries a
+`userId` because the shared request schema requires it, and any ID other than the signed-in user's own gets 403.
+
 ## Why it was done this way
 
 Ownership of a digital garden is only worth something if the owner can see the proof. A single yes or no would hide what
@@ -46,6 +49,7 @@ went wrong. Seven separate checks show which record was changed or lost.
 | Blocked is different from failed           | A missing signature doesn't mean the garden was changed, only that it can't be checked. |
 | A percentage next to the checks            | The result can be understood at a glance.                                               |
 | The proofs are checked with the public key | The same check could later run outside the server.                                      |
+| Only the signed-in user can be checked     | Otherwise anyone could find out whether an account exists and whether it has a garden.  |
 
 ## Connections
 
@@ -55,3 +59,4 @@ went wrong. Seven separate checks show which record was changed or lost.
 ## Limits
 
 - The check shows that a record was changed, but not when or by whom.
+- The `userId` field in the request is no longer needed; it can be dropped at the next shared release.

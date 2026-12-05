@@ -13,7 +13,7 @@ import type {
   OwnershipVerificationResult,
 } from "@kk-garden/shared/types";
 import { getOwnershipVerificationService } from "@/services/transactions/ownership-verification/index.ts";
-import type { SuccessDataAny } from "@kk-garden/shared/errors";
+import { AppError, type SuccessDataAny } from "@kk-garden/shared/errors";
 
 export const verifyRootRoute: RouteFactory = (
   fastify: FastifyInstance,
@@ -32,7 +32,19 @@ export const verifyRootRoute: RouteFactory = (
     },
     async (request, reply) => {
       try {
-        const { userId } = request.body;
+        const userId: string | undefined = request.user?.id;
+        if (!userId) {
+          throw new AppError({
+            status: 401,
+            message: "Authentication required",
+          });
+        }
+        if (request.body.userId !== userId) {
+          throw new AppError({
+            status: 403,
+            message: "Only your own ownership can be verified",
+          });
+        }
 
         const verifyOwnershipResult: SuccessDataAny<OwnershipVerificationResult> =
           await getOwnershipVerificationService().verifyOwnership(userId);
