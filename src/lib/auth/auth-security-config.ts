@@ -1,4 +1,10 @@
 import type { BetterAuthOptions } from "better-auth";
+import { Variables } from "@lib/variables/variables.ts";
+
+export const authSessionVariables = Variables.of({
+  "expires-in-seconds": 24 * 60 * 60,
+  "fresh-age-seconds": 300,
+} as const);
 
 export const getAuthSecurityOptions = (
   isProduction: boolean,
@@ -24,7 +30,10 @@ export const getAuthSecurityOptions = (
       "/passkey/verify-registration": { window: 60, max: 5 },
     },
   },
-  session: { expiresIn: 24 * 60 * 60, freshAge: 300 },
+  session: {
+    expiresIn: authSessionVariables.get("expires-in-seconds"),
+    freshAge: authSessionVariables.get("fresh-age-seconds"),
+  },
   advanced: {
     useSecureCookies: isProduction,
     defaultCookieAttributes: {

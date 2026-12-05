@@ -10,6 +10,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { getAccountDeletionService } from "@/services/account-deletion/index.ts";
 import type { RouteFactory } from "@/types/route.types.ts";
 import { HandleRouteError } from "@lib/route-error/route-error.ts";
+import { authSessionVariables } from "@lib/auth/auth-security-config.ts";
 
 export const accountDeleteRoute: RouteFactory = (
   fastify: FastifyInstance,
@@ -35,6 +36,18 @@ export const accountDeleteRoute: RouteFactory = (
           throw new AppError({
             status: 401,
             message: "Authentication required",
+          });
+        }
+
+        const sessionAgeMilliseconds: number =
+          Date.now() - new Date(request.session.createdAt).getTime();
+        const isSessionFresh: boolean =
+          sessionAgeMilliseconds <
+          authSessionVariables.get("fresh-age-seconds") * 1_000;
+        if (!isSessionFresh) {
+          throw new AppError({
+            status: 403,
+            message: "Sign in again to delete your account",
           });
         }
 

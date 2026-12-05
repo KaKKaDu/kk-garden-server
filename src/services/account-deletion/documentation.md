@@ -22,7 +22,8 @@ being used again, even by a request that was already on its way when the account
 
 ## How it works
 
-1. The user sends `DELETE /account` with the body `{ "confirmation": "DELETE" }`. The route needs a signed-in session.
+1. The user sends `DELETE /account` with the body `{ "confirmation": "DELETE" }`. The route needs a signed-in session
+   that was created in the last 5 minutes. An older session gets 403, and the client asks the user to sign in again.
 2. The server reads the account, the profile and any avatar uploads. If the account does not exist, the answer is 404.
 3. Every avatar picture the account owns is put on the avatar cleanup queue. The cleanup job removes a picture only when
    no profile uses it any more, so a deletion that fails later does not break the profile picture.
@@ -51,6 +52,9 @@ Other parts of the server use the tombstone in three ways:
 
 - **One transaction.** A half-deleted account, for example a removed profile with a garden still in place, would be
   hard to repair. Running every step in one transaction means the deletion either happens fully or not at all.
+- **A recent sign-in.** A session stays valid for 24 hours, so a computer left signed in or a stolen session cookie
+  would be enough to delete the account for good. Asking for a sign-in from the last 5 minutes uses the same limit
+  (`freshAge`) that Better Auth applies to its own sensitive actions, read from the same constant.
 - **Read twice.** The first read happens outside the transaction because the avatar queue is outside the database
   transaction. The second read inside it, compared on `updatedAt`, makes sure nothing changed in between.
 - **Tombstone instead of nothing.** Without a record of the deletion, a request that started before the deletion could
@@ -74,6 +78,5 @@ Other parts of the server use the tombstone in three ways:
 
 - The account deletion repository still reads the ownership and signature collections and the sign-in collections by
   name to find what to delete.
-- The route checks only that the session is valid. It does not ask for a recent sign-in, unlike the sign-in library's
-  own sensitive actions.
+- After signing in again, the user lands on the main page and has to open the deletion page again.
 - A deletion that runs at the same time as another change to the account stops with 409, and the user has to retry.
