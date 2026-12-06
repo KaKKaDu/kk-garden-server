@@ -8,8 +8,6 @@ jest.unstable_mockModule("@/services/env/index.ts", () => ({
   }),
 }));
 
-// The app loads account deletion first; loading this index alone hits an import cycle.
-await import("@/services/account-deletion/index.ts");
 const { getGardenPaymentRepository, getGardenPaymentService } =
   await import("../index.ts");
 const { GardenPaymentRepository } =

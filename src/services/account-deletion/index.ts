@@ -12,27 +12,29 @@ import { SignatureRepository } from "@/services/crud/signature/signature.reposit
 import { VisualisationRepository } from "@/services/crud/visualisation/visualisation.repository.ts";
 import { VisualisationPendingRepository } from "@/services/crud/visualisation-pending/visualisation-pending.repository.ts";
 
-const mongoService = getMongoService();
-const repository = new AccountDeletionRepository(mongoService);
+let deletionServiceSingleton: AccountDeletionService | undefined;
 
-const deletionServiceSingleton = new AccountDeletionService(
-  mongoService,
-  repository,
-  getAccountDeletionTombstoneService(),
-  getAvatarCleanupService(),
-  getProfileLookupService(),
-  getGardenSharingRepository(),
-  getGardenPaymentRepository(),
-  {
-    ownerships: new OwnershipRepository(mongoService),
-    signatures: new SignatureRepository(mongoService),
-    visualisations: new VisualisationRepository(mongoService),
-    pendingVisualisations: new VisualisationPendingRepository(mongoService),
-    profiles: new ProfileRepository(mongoService),
-  },
-);
-
-export const getAccountDeletionService = (): AccountDeletionService =>
-  deletionServiceSingleton;
+export const getAccountDeletionService = (): AccountDeletionService => {
+  if (!deletionServiceSingleton) {
+    const mongoService = getMongoService();
+    deletionServiceSingleton = new AccountDeletionService(
+      mongoService,
+      new AccountDeletionRepository(mongoService),
+      getAccountDeletionTombstoneService(),
+      getAvatarCleanupService(),
+      getProfileLookupService(),
+      getGardenSharingRepository(),
+      getGardenPaymentRepository(),
+      {
+        ownerships: new OwnershipRepository(mongoService),
+        signatures: new SignatureRepository(mongoService),
+        visualisations: new VisualisationRepository(mongoService),
+        pendingVisualisations: new VisualisationPendingRepository(mongoService),
+        profiles: new ProfileRepository(mongoService),
+      },
+    );
+  }
+  return deletionServiceSingleton;
+};
 
 export { getAccountDeletionTombstoneService };
