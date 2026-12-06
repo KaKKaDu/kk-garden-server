@@ -12,6 +12,7 @@
     "typescript": "tsc --noEmit",
     "check": "tsx scripts/check.ts",
     "env-validate": "tsx scripts/env-validate.ts",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "generate:visualisation-hash-secret": "tsx scripts/generate-visualisation-hash-secret.ts",
     "signature-key-pair": "tsx scripts/signature-key-pair.ts",
     "shared": "npm install @kk-garden/shared@latest"
@@ -47,6 +48,9 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@jest/globals": "^30.5.2",
+    "@swc/core": "^1.16.30",
+    "@swc/jest": "^0.2.39",
     "@types/node": "^25.9.1",
     "@typescript-eslint/eslint-plugin": "^8.60.1",
     "@typescript-eslint/parser": "^8.60.1",
@@ -55,6 +59,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.6",
     "globals": "^17.6.0",
+    "jest": "^30.5.2",
     "jiti": "^2.7.0",
     "ora": "^9.4.0",
     "prettier": "^3.8.3",
