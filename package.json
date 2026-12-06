@@ -5,7 +5,7 @@
   "author": "Kiryl Kartsialeu",
   "scripts": {
     "dev": "npm run env-validate && npm run check && tsx watch src/server.ts",
-    "build": "npm run env-validate && npm run check && tsc && tsc-alias",
+    "build": "npm run env-validate && npm run check && tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
     "start": "npm run env-validate && npm run check && node dist/server.js",
     "lint": "eslint .",
     "format": "prettier --write .",
