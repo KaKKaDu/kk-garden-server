@@ -44,7 +44,7 @@ export class TileSimulator {
       } else {
         const newRow: TileRow = [
           0,
-          ...Array(this.constants.cellSize - 1).fill(1),
+          ...Array(this.constants.cellSize - 2).fill(1),
           0,
         ];
         this.tile.push(newRow);

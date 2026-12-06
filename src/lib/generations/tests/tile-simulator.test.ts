@@ -59,9 +59,10 @@ describe("TileSimulator", () => {
     expect(tile.placeFigure({ width: 1, height: 1 })).toBeNull();
   });
 
-  it.failing("keeps the right border column as blocked as the left one", () => {
+  it("keeps the right border column as blocked as the left one", () => {
     const tile = new TileSimulator(cell(8), 0);
 
     expect(tile.placeFigure({ width: 7, height: 6 })).toBeNull();
+    expect(tile.placeFigure({ width: 6, height: 6 })).toEqual({ x: 1, y: 1 });
   });
 });
