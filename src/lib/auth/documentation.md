@@ -34,8 +34,11 @@ through the same connection as the rest of the server.
 | Email code       | A six-digit code is sent to the address of an existing account.          |
 | Passkey          | The device confirms the person, for example with a fingerprint.          |
 
-After the sign-in, the browser keeps a session cookie that is valid for 24 hours. The server adds these
-rules to what the library does:
+After the sign-in, the browser keeps a session cookie that is valid for 24 hours. When `AUTH_COOKIE_DOMAIN`
+is set, for example to `example.com`, the cookie belongs to that domain and all its subdomains. The client on
+`example.com` and the API on `api.example.com` then share the session, and the Next.js server can pass the
+cookie on when it asks the API for the name shown in the page title. The server adds these rules to what the
+library does:
 
 1. **Deleted accounts.** A deleted account cannot get a new session. Users can be deleted only through the
    application's own account deletion, because it also removes the garden and the profile.
@@ -56,15 +59,16 @@ type and works out the status of the account.
 Authentication is easy to get wrong, and a mistake would give a stranger access to someone's garden. The
 general part is therefore left to a tested library, and only the rules of this application are written here.
 
-| Decision                                           | Reason                                                                      |
-| -------------------------------------------------- | --------------------------------------------------------------------------- |
-| No passwords                                       | There are no passwords that could be stolen, reused or forgotten.           |
-| Codes are stored hashed and last five minutes      | The database does not show the codes, and a stolen code soon stops working. |
-| Three attempts per code and a limit on requests    | Codes cannot be guessed by trying many of them.                             |
-| The same answer for known and unknown addresses    | Nobody can find out who has an account by requesting codes.                 |
-| The email uses the colour of the person's profile  | The message looks like a part of the application.                           |
-| Errors from the email service are not logged whole | They could contain the code or the key of the email service.                |
-| Cookies are not readable by scripts                | Malicious code on a page cannot copy the session.                           |
+| Decision                                                   | Reason                                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------- |
+| No passwords                                               | There are no passwords that could be stolen, reused or forgotten.           |
+| Codes are stored hashed and last five minutes              | The database does not show the codes, and a stolen code soon stops working. |
+| Three attempts per code and a limit on requests            | Codes cannot be guessed by trying many of them.                             |
+| The same answer for known and unknown addresses            | Nobody can find out who has an account by requesting codes.                 |
+| The email uses the colour of the person's profile          | The message looks like a part of the application.                           |
+| Errors from the email service are not logged whole         | They could contain the code or the key of the email service.                |
+| Cookies are not readable by scripts                        | Malicious code on a page cannot copy the session.                           |
+| Client and API share one domain instead of `SameSite=None` | Browsers that block third-party cookies still keep the session.             |
 
 ## Connections
 

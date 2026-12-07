@@ -38,6 +38,11 @@ The server starts in this order, and stops at the first step that fails:
 
 When the server is told to stop, it also stops the avatar cleanup before it exits.
 
+The server listens on port 8090 unless `PORT` sets another one, because hosting platforms often choose the
+port themselves. With `TRUST_PROXY=true`, Fastify takes the address of the user from the headers of the proxy
+in front of the server. Without it, every request behind a proxy would seem to come from the proxy, and all
+users would share one limit of sign-in attempts.
+
 A request passes these checks:
 
 | Check          | What it does                                                                                                                 |
@@ -73,5 +78,6 @@ written once, so a group of routes is protected by adding one line to it.
 
 ## Limits
 
-- The address and the port of the server are fixed in `init.ts`.
+- `TRUST_PROXY=true` is safe only when the server cannot be reached past the proxy, because otherwise a
+  caller could send a false address in the header.
 - Log messages go to the console only, and are not stored by the server.

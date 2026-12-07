@@ -56,4 +56,17 @@ describe("getAuthSecurityOptions", () => {
       ipAddressHeaders: ["x-auth-client-ip"],
     });
   });
+
+  it("shares cookies across subdomains only when a cookie domain is given", () => {
+    expect(
+      getAuthSecurityOptions(true, "example.com").advanced
+        ?.crossSubDomainCookies,
+    ).toEqual({ enabled: true, domain: "example.com" });
+    expect(
+      getAuthSecurityOptions(true).advanced?.crossSubDomainCookies,
+    ).toBeUndefined();
+    expect(
+      getAuthSecurityOptions(true, null).advanced?.crossSubDomainCookies,
+    ).toBeUndefined();
+  });
 });

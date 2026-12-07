@@ -68,6 +68,17 @@ export const serverEnvSchema = z
       .string()
       .min(1, { message: "RESEND_API_KEY is required" }),
     MOCK_PAYMENTS_ENABLED: z.enum(["true", "false"]).optional(),
+    PORT: z
+      .string()
+      .regex(/^[1-9][0-9]{0,4}$/, { message: "PORT must be a port number" })
+      .optional(),
+    TRUST_PROXY: z.enum(["true", "false"]).optional(),
+    AUTH_COOKIE_DOMAIN: z
+      .string()
+      .regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/, {
+        message: "AUTH_COOKIE_DOMAIN must be a bare domain such as example.com",
+      })
+      .optional(),
   })
   .and(avatarStorageEnvSchema);
 

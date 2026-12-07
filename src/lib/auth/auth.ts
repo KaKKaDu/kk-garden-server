@@ -175,7 +175,10 @@ export const createAuthInstance = async (): Promise<
         before: requireAccountDeletionLifecycle,
         after: emailDelivery.after,
       },
-      ...getAuthSecurityOptions(isProduction),
+      ...getAuthSecurityOptions(
+        isProduction,
+        getEnvService().getRawEnvValue("AUTH_COOKIE_DOMAIN"),
+      ),
       databaseHooks: {
         user: {
           create: {

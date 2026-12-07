@@ -18,7 +18,15 @@ const fakeApp = {
   log: { info: jest.fn(), error: jest.fn() },
 };
 
-jest.unstable_mockModule("fastify", () => ({ default: () => fakeApp }));
+const fastifyFactory = jest.fn((_options: object) => fakeApp);
+const env: Record<string, string | null> = {};
+
+jest.unstable_mockModule("fastify", () => ({ default: fastifyFactory }));
+jest.unstable_mockModule("@/services/env/index.ts", () => ({
+  getEnvService: () => ({
+    getRawEnvValue: (key: string) => env[key] ?? null,
+  }),
+}));
 jest.unstable_mockModule("dotenv", () => ({ default: { config: jest.fn() } }));
 
 const { init } = await import("../../../init.ts");
@@ -28,6 +36,7 @@ describe("init", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    for (const key of Object.keys(env)) delete env[key];
     listen.mockResolvedValue(undefined);
     exit = jest
       .spyOn(process, "exit")
@@ -46,6 +55,34 @@ describe("init", () => {
     expect(fakeApp.setValidatorCompiler).toHaveBeenCalled();
     expect(fakeApp.setSerializerCompiler).toHaveBeenCalled();
     expect(listen).toHaveBeenCalledWith({ port: 8090, host: "0.0.0.0" });
+    expect(fastifyFactory).toHaveBeenCalledWith({
+      logger: true,
+      trustProxy: false,
+    });
+  });
+
+  it("listens on the configured PORT", async () => {
+    env.PORT = "3001";
+
+    await init(async () => undefined);
+
+    expect(listen).toHaveBeenCalledWith({ port: 3001, host: "0.0.0.0" });
+  });
+
+  it("trusts the proxy only when TRUST_PROXY is true", async () => {
+    env.TRUST_PROXY = "true";
+    await init(async () => undefined);
+    expect(fastifyFactory).toHaveBeenLastCalledWith({
+      logger: true,
+      trustProxy: true,
+    });
+
+    env.TRUST_PROXY = "false";
+    await init(async () => undefined);
+    expect(fastifyFactory).toHaveBeenLastCalledWith({
+      logger: true,
+      trustProxy: false,
+    });
   });
 
   it("runs the content with the app before listening", async () => {

@@ -1,4 +1,5 @@
 import type { BetterAuthOptions } from "better-auth";
+import type { Nullable } from "@kk-garden/shared/types";
 import { Variables } from "@lib/variables/variables.ts";
 
 export const authSessionVariables = Variables.of({
@@ -8,6 +9,7 @@ export const authSessionVariables = Variables.of({
 
 export const getAuthSecurityOptions = (
   isProduction: boolean,
+  cookieDomain: Nullable<string> = null,
 ): Pick<BetterAuthOptions, "advanced" | "rateLimit" | "session"> => ({
   rateLimit: {
     enabled: true,
@@ -42,5 +44,8 @@ export const getAuthSecurityOptions = (
       secure: isProduction,
     },
     ipAddress: { ipAddressHeaders: ["x-auth-client-ip"] },
+    ...(cookieDomain
+      ? { crossSubDomainCookies: { enabled: true, domain: cookieDomain } }
+      : {}),
   },
 });

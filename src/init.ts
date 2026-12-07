@@ -4,12 +4,21 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
+import { getEnvService } from "@/services/env/index.ts";
+
+const defaultPort: number = 8090;
 
 export const init = async (
   content: (app: FastifyInstance) => Promise<void>,
 ): Promise<void> => {
   dotenv.config({ quiet: true });
-  const app: FastifyInstance = Fastify({ logger: true });
+  const port: number = Number(
+    getEnvService().getRawEnvValue("PORT") ?? defaultPort,
+  );
+  const app: FastifyInstance = Fastify({
+    logger: true,
+    trustProxy: getEnvService().getRawEnvValue("TRUST_PROXY") === "true",
+  });
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -33,8 +42,8 @@ export const init = async (
       process.removeListener("SIGTERM", close);
     });
 
-    await app.listen({ port: 8090, host: "0.0.0.0" });
-    app.log.info("Server running on http://localhost:8090");
+    await app.listen({ port, host: "0.0.0.0" });
+    app.log.info(`Server running on port ${port}`);
   } catch (error) {
     app.log.error(error, "Server startup failed");
     process.exit(1);
