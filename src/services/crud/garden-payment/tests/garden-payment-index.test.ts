@@ -8,6 +8,12 @@ jest.unstable_mockModule("@/services/env/index.ts", () => ({
   }),
 }));
 
+const warn = jest.fn();
+
+jest.unstable_mockModule("@lib/logs/logger.ts", () => ({
+  Logger: { warn, info: jest.fn(), error: jest.fn(), report: jest.fn() },
+}));
+
 const { getGardenPaymentRepository, getGardenPaymentService } =
   await import("../index.ts");
 const { GardenPaymentRepository } =
@@ -52,14 +58,20 @@ describe("garden payment singletons", () => {
     );
   });
 
-  it("refuses mock payments in production", () => {
+  it("allows mock payments in production with a warning", () => {
     const nodeEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
-    configure({ MOCK_PAYMENTS_ENABLED: "true" });
+    configure({
+      MOCK_PAYMENTS_ENABLED: "true",
+      CLIENT_ORIGINS: "https://garden.example.com",
+    });
 
     try {
-      expect(() => getGardenPaymentService()).toThrow(
-        "Mock payments require an explicitly configured non-production environment",
+      const service = getGardenPaymentService();
+
+      expect(service.mockConfirmationEnabled).toBe(true);
+      expect(warn).toHaveBeenCalledWith(
+        "Mock payments are enabled in production",
       );
     } finally {
       process.env.NODE_ENV = nodeEnv;

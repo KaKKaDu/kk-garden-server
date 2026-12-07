@@ -10,6 +10,7 @@ import { getMongoService } from "@/services/mongo/index.ts";
 import type { Nullable } from "@kk-garden/shared/types";
 import { Resend } from "resend";
 import { parseClientOrigins } from "@lib/auth/auth-origins.ts";
+import { Logger } from "@lib/logs/logger.ts";
 
 const repositorySingleton: GardenPaymentRepository =
   new GardenPaymentRepository(getMongoService());
@@ -35,13 +36,8 @@ export const getGardenPaymentService = (): GardenPaymentService => {
 
   const mockPaymentsEnabled: boolean = rawMockPaymentsEnabled === "true";
   const nodeEnvironment: string | undefined = process.env.NODE_ENV;
-  if (
-    mockPaymentsEnabled &&
-    (!nodeEnvironment || nodeEnvironment === "production")
-  ) {
-    throw new Error(
-      "Mock payments require an explicitly configured non-production environment",
-    );
+  if (mockPaymentsEnabled && nodeEnvironment === "production") {
+    Logger.warn("Mock payments are enabled in production");
   }
 
   const resendApiKey: Nullable<string> =

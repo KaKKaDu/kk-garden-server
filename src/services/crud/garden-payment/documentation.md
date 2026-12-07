@@ -38,8 +38,9 @@ payments. A person can pay for themselves or give a garden to someone else as a 
    A gift whose garden was deleted together with the recipient's account is never linked again.
 4. The payer can see all their gifts and send a failed invitation again.
 
-**Test payments.** No real payment provider is connected. In a development environment, a setting allows the payer
-to confirm a payment without money. The server does not start if this setting is turned on in production.
+**Test payments.** No real payment provider is connected. The setting `MOCK_PAYMENTS_ENABLED=true` allows the payer
+to confirm a payment without money. It is allowed in production too, because the deployed diploma version has no real
+payments, and the server writes a warning to the log when it starts that way.
 
 ## Why it was done this way
 
@@ -52,7 +53,7 @@ one person two gardens, or charge them twice for one.
 | The database also allows only one paid payment per person | The rule holds even if two requests arrive at the same moment.            |
 | A failed email does not cancel a gift                     | The payment is already valid, and the invitation can be sent again.       |
 | The payment provider is a separate part of the code       | A real provider can be connected without changing the rules for payments. |
-| Test payments cannot be used in production                | Nobody can get a garden for free by mistake.                              |
+| Test payments must be turned on by name                   | Nobody gets a garden for free because a setting was forgotten.            |
 
 ## Connections
 
