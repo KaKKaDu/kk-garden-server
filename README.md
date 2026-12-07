@@ -15,7 +15,13 @@ Runtime accepts only version 2 IDs; it does not retain the previous
 unkeyed-hash verification path.
 
 For local development, run `npm run dev`. For deployment, run `npm run build`
-then `npm start`. Startup initializes the account-tombstone, avatar-upload,
+then `npm start`, or build the Docker image from the `Dockerfile`. The build
+bundles `src/server.ts` with esbuild into `dist/server.js`, with packages left
+in `node_modules`, and bundles the environment check into
+`dist/env-validate.cjs`, which the image runs before the server starts.
+Optional deployment settings: `PORT` (default 8090), `TRUST_PROXY=true` behind
+a reverse proxy, and `AUTH_COOKIE_DOMAIN` when the client and the API run on
+subdomains of one domain. Startup initializes the account-tombstone, avatar-upload,
 rate-limit, pending-visualisation, and Agenda indexes, then starts the
 avatar-cleanup worker in the server process. Initialization failure prevents
 the server from starting; shutdown drains the worker.
